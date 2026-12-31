@@ -214,6 +214,8 @@ This application uses a queue-based architecture for asynchronous OCR task proce
 **Queue Configuration:**
 - Each storage provider uses its native queue service
 - If a task cannot be enqueued, manual OCR returns an error and uploads log a warning
+- A queue message is removed only after the OCR result is saved; the OCR service extends its visibility while processing
+- One task is limited to 10 minutes. On SQS and Azure, a task delivered more than 3 times is saved as `failed`
 - Pub/Sub uses a dedicated Receive loop with proper context management for reliable message delivery
 - **Azure Queue Storage Implementation:**
   - Uses Azure Queue Storage SDK (`github.com/Azure/azure-sdk-for-go/sdk/storage/azqueue`)

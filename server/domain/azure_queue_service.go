@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
@@ -21,9 +22,18 @@ var (
 	azureQueueName       = "ocr-tasks"
 )
 
+// azureQueueAPI はこのキューが使う Azure Queue の操作。
+type azureQueueAPI interface {
+	EnqueueMessage(context.Context, string, *azqueue.EnqueueMessageOptions) (azqueue.EnqueueMessagesResponse, error)
+	DequeueMessages(context.Context, *azqueue.DequeueMessagesOptions) (azqueue.DequeueMessagesResponse, error)
+	UpdateMessage(context.Context, string, string, string, *azqueue.UpdateMessageOptions) (azqueue.UpdateMessageResponse, error)
+	DeleteMessage(context.Context, string, string, *azqueue.DeleteMessageOptions) (azqueue.DeleteMessageResponse, error)
+}
+
 // azureQueueService Azure Queue Storage????
 // S3?GCS???????Azure Queue Storage API???
 type azureQueueService struct {
+	api           azureQueueAPI // テストで偽物を渡すときに使う
 	name          string
 	mu            sync.Mutex
 	serviceClient *azqueue.ServiceClient
@@ -111,7 +121,11 @@ func (q *azureQueueService) getAzureQueueServiceClient(ctx context.Context) (*az
 }
 
 // getQueueClient ??????????????????????????????
-func (q *azureQueueService) getQueueClient(ctx context.Context) (*azqueue.QueueClient, error) {
+func (q *azureQueueService) getQueueClient(ctx context.Context) (azureQueueAPI, error) {
+	if q.api != nil {
+		return q.api, nil
+	}
+
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -171,10 +185,7 @@ func (q *azureQueueService) EnqueueOCRTask(ctx context.Context, filename string,
 	log.Printf("DEBUG: Azure Queue client obtained successfully for file=%s", filename)
 
 	// OCRTask?JSON???????
-	task := &OCRTask{
-		Filename:        filename,
-		StorageProvider: storageProvider,
-	}
+	task := newOCRTask(filename, storageProvider)
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return fmt.Errorf("failed to marshal OCR task: %w", err)
@@ -208,7 +219,7 @@ func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error
 	log.Printf("DEBUG: Attempting to dequeue messages from Azure Queue: %s", q.name)
 	response, err := queueClient.DequeueMessages(ctx, &azqueue.DequeueMessagesOptions{
 		NumberOfMessages:  to.Ptr(int32(1)),
-		VisibilityTimeout: to.Ptr(int32(30)), // 30???????????
+		VisibilityTimeout: to.Ptr(int32(visibilityTimeout / time.Second)),
 	})
 	if err != nil {
 		log.Printf("ERROR: Failed to dequeue message from Azure Queue: %v, using fallback", err)
@@ -232,22 +243,23 @@ func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error
 		log.Printf("DEBUG: Message text length: %d", len(messageText))
 	}
 
-	if messageText == "" {
-		log.Printf("DEBUG: Message text is empty")
-		return nil, nil
+	if message.MessageID == nil || message.PopReceipt == nil {
+		return nil, fmt.Errorf("azure queue message has no ID or pop receipt")
 	}
+	completion := &azureCompletion{client: queueClient, id: *message.MessageID, receipt: *message.PopReceipt, body: messageText}
 
-	// JSON?OCRTask????????
 	var task OCRTask
 	if err := json.Unmarshal([]byte(messageText), &task); err != nil {
-		log.Printf("ERROR: Failed to unmarshal OCR task from Azure Queue: %v", err)
-		// ???????????????????????
-		if message.MessageID != nil && message.PopReceipt != nil {
-			queueClient.DeleteMessage(ctx, *message.MessageID, *message.PopReceipt, nil)
-			log.Printf("DEBUG: Deleted invalid message from Azure Queue")
+		// 本文が空か壊れているメッセージは削除する
+		if deleteErr := completion.Done(ctx); deleteErr != nil {
+			log.Printf("Warning: Failed to delete invalid message: %v", deleteErr)
 		}
 		return nil, fmt.Errorf("failed to unmarshal OCR task: %w", err)
 	}
+	if message.DequeueCount != nil {
+		task.Attempts = int(*message.DequeueCount)
+	}
+	task.Completion = completion
 
 	log.Printf("SUCCESS: OCR task dequeued from Azure Queue: file=%s, provider=%s", task.Filename, task.StorageProvider)
 
@@ -256,25 +268,34 @@ func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error
 	return &task, nil
 }
 
-// DeleteOCRTaskMessage ??????Azure?????????????
-func (q *azureQueueService) DeleteOCRTaskMessage(ctx context.Context, messageID string, popReceipt string) error {
-	queueClient, err := q.getQueueClient(ctx)
+type azureCompletion struct {
+	client   azureQueueAPI
+	id, body string
+	mu       sync.Mutex
+	receipt  string // 期限を延ばすたびに変わる
+}
+
+func (c *azureCompletion) Done(ctx context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, err := c.client.DeleteMessage(ctx, c.id, c.receipt, nil)
+	return err
+}
+
+// Release は何もしない。期限が切れると再配信される。
+func (c *azureCompletion) Release(context.Context) error { return nil }
+
+func (c *azureCompletion) Extend(ctx context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	response, err := c.client.UpdateMessage(ctx, c.id, c.receipt, c.body, &azqueue.UpdateMessageOptions{
+		VisibilityTimeout: to.Ptr(int32(visibilityTimeout / time.Second)),
+	})
 	if err != nil {
-		log.Printf("ERROR: Failed to get Azure Queue client for delete: %v", err)
 		return err
 	}
-
-	if messageID == "" || popReceipt == "" {
-		log.Printf("WARNING: Cannot delete message without MessageID and PopReceipt")
-		return fmt.Errorf("messageID and popReceipt are required")
+	if response.PopReceipt != nil {
+		c.receipt = *response.PopReceipt
 	}
-
-	_, err = queueClient.DeleteMessage(ctx, messageID, popReceipt, nil)
-	if err != nil {
-		log.Printf("ERROR: Failed to delete message from Azure Queue: %v", err)
-		return err
-	}
-
-	log.Printf("SUCCESS: Deleted message from Azure Queue: MessageID=%s", messageID)
 	return nil
 }

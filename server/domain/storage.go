@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -78,5 +79,6 @@ func IsNotFound(err error) bool {
 	var noSuchKey *s3types.NoSuchKey
 	return errors.As(err, &noSuchKey) ||
 		errors.Is(err, storage.ErrObjectNotExist) ||
+		errors.Is(err, fs.ErrNotExist) ||
 		bloberror.HasCode(err, bloberror.BlobNotFound)
 }
