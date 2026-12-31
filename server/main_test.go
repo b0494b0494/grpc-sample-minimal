@@ -48,3 +48,11 @@ func TestRequireAuthToken(t *testing.T) {
 		t.Fatalf("set token must be accepted: %v", err)
 	}
 }
+
+func TestListenAddress(t *testing.T) {
+	for env, want := range map[string]string{"": defaultPort, "6000": ":6000"} {
+		if got := listenAddress(env); got != want {
+			t.Errorf("listenAddress(%q) = %q, want %q", env, got, want)
+		}
+	}
+}
