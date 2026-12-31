@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -77,7 +78,7 @@ func (e *easyOCREngine) ProcessImage(ctx context.Context, img image.Image) (stri
 	}()
 
 	// EasyOCR?Python????????????
-	text, confidence, err := e.callEasyOCR(tempFile.Name())
+	text, confidence, err := e.callEasyOCR(ctx, tempFile.Name())
 	if err != nil {
 		return "", 0.0, fmt.Errorf("EasyOCR processing failed: %w", err)
 	}
@@ -113,7 +114,7 @@ func saveImageToTempFileForEasyOCR(img image.Image) (*os.File, error) {
 }
 
 // callEasyOCR Python????????EasyOCR?????
-func (e *easyOCREngine) callEasyOCR(imagePath string) (string, float64, error) {
+func (e *easyOCREngine) callEasyOCR(parent context.Context, imagePath string) (string, float64, error) {
 	// Python???????????????????????: ?????????
 	scriptPath := os.Getenv("EASYOCR_SCRIPT_PATH")
 	if scriptPath == "" {
@@ -124,15 +125,21 @@ func (e *easyOCREngine) callEasyOCR(imagePath string) (string, float64, error) {
 	langsStr := strings.Join(e.languages, ",")
 
 	// Python????????
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "python3", scriptPath, imagePath, langsStr)
 
 	// ?????????????
-	output, err := cmd.CombinedOutput()
+	// 警告は標準エラーに出るので、JSON は標準出力だけから読む
+	output, err := cmd.Output()
 	if err != nil {
-		return "", 0.0, fmt.Errorf("EasyOCR script execution failed: %w (output: %s)", err, string(output))
+		var exitErr *exec.ExitError
+		var detail []byte
+		if errors.As(err, &exitErr) {
+			detail = exitErr.Stderr
+		}
+		return "", 0.0, fmt.Errorf("EasyOCR script execution failed: %w (stderr: %s)", err, detail)
 	}
 
 	// JSON??????

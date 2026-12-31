@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"log"
 	"os"
 	"sync"
@@ -13,16 +15,16 @@ import (
 )
 
 var (
-	pubsubClient           *pubsub.Client
-	pubsubClientOnce       sync.Once
-	pubsubClientInitErr    error // ?????????
-	pubsubTopicName        = "ocr-tasks"
-	pubsubSubscriptionName = "ocr-tasks-subscription"
-	pubsubProjectID        = "dev-project"
+	pubsubClient        *pubsub.Client
+	pubsubClientOnce    sync.Once
+	pubsubClientInitErr error // ?????????
+	pubsubTopicName     = "ocr-tasks"
+	pubsubProjectID     = "dev-project"
 )
 
 // pubsubQueueService ?GCP Pub/Sub????????????
 type pubsubQueueService struct {
+	setupMutex     sync.Mutex // topic と sub の準備を直列にする
 	client         *pubsub.Client
 	topic          *pubsub.Topic
 	sub            *pubsub.Subscription
@@ -38,7 +40,7 @@ type pubsubQueueService struct {
 }
 
 // NewGCPPubSubService ?GCP Pub/Sub???????????????
-func NewGCPPubSubService() QueueService {
+func NewGCPPubSubService(engine string) QueueService {
 	projectID := os.Getenv("GOOGLE_CLOUD_PROJECT")
 	if projectID == "" {
 		projectID = pubsubProjectID
@@ -46,8 +48,8 @@ func NewGCPPubSubService() QueueService {
 
 	return &pubsubQueueService{
 		projectID: projectID,
-		topicName: pubsubTopicName,
-		subName:   pubsubSubscriptionName,
+		topicName: pubsubTopicName + "-" + engine,
+		subName:   pubsubTopicName + "-" + engine + "-subscription",
 		fallback:  NewCommonQueueService(),
 		taskChan:  make(chan *OCRTask, 10), // ??????????
 	}
@@ -55,6 +57,9 @@ func NewGCPPubSubService() QueueService {
 
 // getPubsubClient ?Pub/Sub????????????????
 func (q *pubsubQueueService) getPubsubClient(ctx context.Context) (*pubsub.Client, error) {
+	if q.client != nil {
+		return q.client, nil
+	}
 	pubsubClientOnce.Do(func() {
 		emulatorHost := os.Getenv("PUBSUB_EMULATOR_HOST")
 
@@ -130,7 +135,9 @@ func (q *pubsubQueueService) ensureTopicExists(ctx context.Context) error {
 
 	if !exists {
 		topic, err = client.CreateTopic(ctx, q.topicName)
-		if err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			topic = client.Topic(q.topicName)
+		} else if err != nil {
 			log.Printf("Warning: Failed to create Pub/Sub topic: %v", err)
 			return err
 		}
@@ -145,6 +152,12 @@ func (q *pubsubQueueService) ensureTopicExists(ctx context.Context) error {
 
 // ensureSubscriptionExists ??????????????????????????????????
 func (q *pubsubQueueService) ensureSubscriptionExists(ctx context.Context) error {
+	q.setupMutex.Lock()
+	defer q.setupMutex.Unlock()
+	if q.sub != nil {
+		return nil
+	}
+
 	if err := q.ensureTopicExists(ctx); err != nil {
 		return err
 	}
@@ -171,7 +184,9 @@ func (q *pubsubQueueService) ensureSubscriptionExists(ctx context.Context) error
 			Topic:       q.topic,
 			AckDeadline: 30 * time.Second, // 30??time.Duration??????????
 		})
-		if err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			sub = client.Subscription(q.subName)
+		} else if err != nil {
 			log.Printf("Warning: Failed to create Pub/Sub subscription: %v", err)
 			return err
 		}
@@ -190,19 +205,12 @@ func (q *pubsubQueueService) EnqueueOCRTask(ctx context.Context, filename string
 	// ????????????????
 	client, err := q.getPubsubClient(ctx)
 	if err != nil || client == nil {
-		log.Printf("Warning: Pub/Sub client unavailable: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
-	if err := q.ensureTopicExists(ctx); err != nil {
-		log.Printf("Warning: Failed to ensure topic exists: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
-	}
-
-	// topic?nil????????
-	if q.topic == nil {
-		log.Printf("Warning: Pub/Sub topic is nil, using fallback")
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+	// 購読がないトピックに送ったメッセージは消えるので、投入側でも作る
+	if err := q.ensureSubscriptionExists(ctx); err != nil {
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
 	// OCRTask?JSON???????
@@ -215,20 +223,33 @@ func (q *pubsubQueueService) EnqueueOCRTask(ctx context.Context, filename string
 		return fmt.Errorf("failed to marshal OCR task: %w", err)
 	}
 
-	// Pub/Sub?????????
-	result := q.topic.Publish(ctx, &pubsub.Message{
-		Data: taskJSON,
-	})
-
-	// ????????
-	messageID, err := result.Get(ctx)
+	messageID, err := q.publish(ctx, taskJSON)
+	if status.Code(err) == codes.NotFound {
+		// トピックが消えた(エミュレータの再起動など)ので、作り直して1回だけ再送する
+		q.setupMutex.Lock()
+		q.topic, q.sub = nil, nil
+		q.setupMutex.Unlock()
+		if err = q.ensureSubscriptionExists(ctx); err == nil {
+			messageID, err = q.publish(ctx, taskJSON)
+		}
+	}
 	if err != nil {
-		log.Printf("Warning: Failed to publish message to Pub/Sub: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
 	log.Printf("OCR task enqueued to Pub/Sub: file=%s, provider=%s, messageID=%s", filename, storageProvider, messageID)
 	return nil
+}
+
+// publish は現在のトピックに送る。
+func (q *pubsubQueueService) publish(ctx context.Context, data []byte) (string, error) {
+	q.setupMutex.Lock()
+	topic := q.topic
+	q.setupMutex.Unlock()
+	if topic == nil {
+		return "", fmt.Errorf("pub/sub topic is not available")
+	}
+	return topic.Publish(ctx, &pubsub.Message{Data: data}).Get(ctx)
 }
 
 // startReceiveLoop Pub/Sub?Receive?????????????????

@@ -6,7 +6,7 @@ This is a minimal gRPC sample application implemented in Go, demonstrating basic
 
 - `proto/`: Contains the Protocol Buffer definition (`greeter.proto`) and the generated Go code (`*.pb.go`, import path `grpc-sample-minimal/proto`).
 - `server/`: Implements the gRPC server with a layered architecture (domain, application, infrastructure) including authentication and logging interceptors.
-  - `server/domain/`: Domain layer with storage service implementations (S3, GCS, Azure Blob Storage), queue services (Pub/Sub, SQS, Azure Queue), OCR services (Tesseract, EasyOCR), document converters, MultiOCRClient for managing multiple OCR endpoints, and SQLite database repository
+  - `server/domain/`: Domain layer with storage service implementations (S3, GCS, Azure Blob Storage), queue services (Pub/Sub, SQS, Azure Queue), OCR services (Tesseract, EasyOCR), document converters, and SQLite database repository
   - `server/application/`: Application layer service orchestrating gRPC calls, file operations, and OCR task queuing
 - `server/ocr/`: Standalone OCR service that processes images and documents using multiple OCR engines (Tesseract, EasyOCR). It continuously dequeues OCR tasks from provider-specific queues and processes them asynchronously. Each OCR engine runs in a separate container.
 - `client/`: Implements the gRPC client with authentication and logging interceptors.
@@ -47,11 +47,8 @@ This application uses Docker Compose for easy setup and execution.
     LOCALSTACK_ENDPOINT=http://localstack:4566
     GRPC_SERVER_PORT=50051
     OCR_SERVICE_PORT=50052
-    # Multiple OCR engine endpoints (for multi-engine support)
-    OCR_TESSERACT_ENDPOINT=ocr-tesseract-service:50052
-    # OCR_EASYOCR_ENDPOINT=ocr-easyocr-service:50053
-    # Legacy single endpoint (for backward compatibility)
-    # OCR_SERVICE_ENDPOINT=ocr-service:50052
+    # OCR engines the server enqueues tasks for (default: tesseract)
+    OCR_ENGINES=tesseract
     DB_PATH=/app/data/files.db
     # GCS emulator
     STORAGE_EMULATOR_HOST=fake-gcs:4443
@@ -67,7 +64,7 @@ This application uses Docker Compose for easy setup and execution.
     AZURE_STORAGE_ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
     AZURE_STORAGE_CONTAINER_NAME=grpc-sample-container
     ```
-    *Note: The `AUTH_TOKEN` is used for gRPC authentication and is required: the server and OCR services refuse to start when it is empty. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for Localstack S3 integration. `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_TESSERACT_ENDPOINT` and `OCR_EASYOCR_ENDPOINT` specify the gRPC endpoints for each OCR engine service (default ports: 50052 for Tesseract, 50053 for EasyOCR). `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
+    *Note: The `AUTH_TOKEN` is used for gRPC authentication and is required: the server and OCR services refuse to start when it is empty. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for Localstack S3 integration. `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_ENGINES` lists the OCR engines: the server enqueues one task per engine, and each OCR service processes the engines it is given. `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
     
     **GCS and Pub/Sub Emulators:** Google Cloud Storage and Pub/Sub emulator configuration is handled automatically in `docker-compose.yml`. The `STORAGE_EMULATOR_HOST` and `PUBSUB_EMULATOR_HOST` are set to connect to the emulators running in Docker containers.
     
@@ -89,13 +86,13 @@ This application uses Docker Compose for easy setup and execution.
     You should see output from the `server`, `client`, OCR services, and storage emulator services in your terminal. The `webapp` will be accessible via your browser.
 
     **Services:**
-    - **server:** Main gRPC server handling file operations and gRPC requests (port 50051). Uses MultiOCRClient to manage connections to multiple OCR engines.
+    - **server:** Main gRPC server handling file operations and gRPC requests (port 50051).
     - **ocr-tesseract-service:** Standalone OCR service for processing images and documents with Tesseract OCR engine (port 50052)
     - **ocr-easyocr-service:** Standalone OCR service for processing images and documents with EasyOCR engine (Python-based, uses PyTorch) (port 50053)
     - **webapp:** Web application with React frontend and Go backend (port 8080)
 
     **Storage Emulators:**
-    - **Localstack:** The `localstack` service emulates AWS S3 and SQS locally. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and an SQS queue named `ocr-tasks-queue` on startup (port 4566).
+    - **Localstack:** The `localstack` service emulates AWS S3 and SQS locally. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and one SQS queue per OCR engine (`ocr-tasks-<engine>`) on startup (port 4566).
     - **fake-gcs:** The `fake-gcs` service emulates Google Cloud Storage locally (port 4443).
     - **pubsub-emulator:** The `pubsub-emulator` service emulates Google Cloud Pub/Sub locally. It automatically creates topics and subscriptions for OCR task processing (port 8085).
     - **Azurite:** The `azurite` service emulates Azure Blob Storage and Queue Storage locally:
@@ -204,9 +201,9 @@ This application uses a queue-based architecture for asynchronous OCR task proce
 
 | Storage Provider | Queue Service | Emulator | Description |
 |-----------------|---------------|----------|-------------|
-| AWS S3 | AWS SQS | Localstack | SQS queue (`ocr-tasks-queue`) for OCR task queuing |
-| Google Cloud Storage | GCP Pub/Sub | pubsub-emulator | Pub/Sub topic (`ocr-tasks`) and subscription (`ocr-tasks-subscription`) for OCR task processing |
-| Azure Blob Storage | Azure Queue Storage | Azurite | Azure Queue Storage (`ocr-tasks-queue`) using Azurite Queue service (port 10001). Falls back to in-memory queue if emulator is unavailable |
+| AWS S3 | AWS SQS | Localstack | One SQS queue per engine (`ocr-tasks-<engine>`) |
+| Google Cloud Storage | GCP Pub/Sub | pubsub-emulator | One topic and subscription per engine (`ocr-tasks-<engine>`, `ocr-tasks-<engine>-subscription`) |
+| Azure Blob Storage | Azure Queue Storage | Azurite | One queue per engine (`ocr-tasks-<engine>`) on the Azurite Queue service (port 10001) |
 
 **How it works:**
 1. When a file is uploaded to `documents/` or `images/` namespace, an OCR task is automatically enqueued
@@ -216,15 +213,14 @@ This application uses a queue-based architecture for asynchronous OCR task proce
 
 **Queue Configuration:**
 - Each storage provider uses its native queue service
-- Queue services automatically fall back to in-memory queues if emulators are unavailable
+- If a task cannot be enqueued, manual OCR returns an error and uploads log a warning
 - Pub/Sub uses a dedicated Receive loop with proper context management for reliable message delivery
 - **Azure Queue Storage Implementation:**
   - Uses Azure Queue Storage SDK (`github.com/Azure/azure-sdk-for-go/sdk/storage/azqueue`)
-  - Queue name: `ocr-tasks-queue` (automatically created if it doesn't exist)
+  - Queue names: `ocr-tasks-<engine>` (created if missing)
   - Uses `DequeueMessages` API with `NumberOfMessages=1` and `VisibilityTimeout=30` seconds
   - Queue endpoint: Port 10001 (Blob Storage uses port 10000, Queue Storage uses port 10001)
   - Automatically detects and converts `AZURE_STORAGE_ENDPOINT` from Blob port (10000) to Queue port (10001)
-  - Singleton pattern ensures a single `QueueClient` instance is shared across enqueue/dequeue operations
   - Comprehensive debug logging for troubleshooting queue operations
 
 ## Multi-Engine OCR Architecture
@@ -248,26 +244,22 @@ This application supports multiple OCR engines running in separate containers:
 ### How It Works
 
 1. **File Upload**: When a file is uploaded to `documents/` or `images/` namespace, an OCR task is enqueued
-2. **Queue Distribution**: The task is added to the storage provider's queue (SQS/Pub/Sub/Azure Queue)
-3. **Parallel Processing**: Both OCR engine containers dequeue tasks from the same queue
+2. **Queue Distribution**: One task per engine in `OCR_ENGINES` is added to that engine's queue
+3. **Parallel Processing**: Each OCR engine container reads only its own queue, so every engine processes every file
 4. **Result Storage**: Each engine saves its results to the SQLite database with `engine_name` to distinguish them
-5. **Manual OCR**: The server calls the engines listed in the `OCR_*_ENDPOINT` variables (`host:port`, without `http://`). Docker Compose sets only Tesseract.
+5. **Manual OCR**: Starting OCR manually enqueues the same per-engine tasks
 
 ### Environment Variables for OCR
 
 ```bash
-# Multiple OCR engine endpoints (recommended)
-OCR_TESSERACT_ENDPOINT=ocr-tesseract-service:50052
-# OCR_EASYOCR_ENDPOINT=ocr-easyocr-service:50053
-
-# Legacy single endpoint (backward compatibility)
-# OCR_SERVICE_ENDPOINT=ocr-service:50052
+# Server: engines to enqueue tasks for. Docker Compose uses tesseract only;
+# add easyocr after verifying its image: OCR_ENGINES=tesseract,easyocr
+OCR_ENGINES=tesseract
 
 # Individual service port configuration
 OCR_SERVICE_PORT=50052  # For ocr-tesseract-service
 OCR_SERVICE_PORT=50053  # For ocr-easyocr-service
-OCR_ENGINES=tesseract   # Engine registration for each container
-EASYOCR_ENABLED=true    # Enable EasyOCR (for ocr-easyocr-service)
+OCR_ENGINES=tesseract   # In each OCR service: its own engine (tesseract or easyocr)
 ```
 
 ### Docker Images
@@ -300,7 +292,6 @@ For more details, see [doc/MULTI_ENGINE_OCR_PROGRESS.md](doc/MULTI_ENGINE_OCR_PR
   - OCR services run as separate microservices for scalability
   - Automatic OCR task queuing for `documents/` and `images/` files
   - Queue-based asynchronous processing using provider-specific queues (SQS for S3, Pub/Sub for GCS, Azure Queue for Azure)
-  - **MultiOCRClient**: Manages connections to multiple OCR engine endpoints simultaneously
 - **SQLite Database**: File metadata management for tracking uploaded files and OCR results
 - **Storage Emulators**: Local development support for AWS S3, GCS, and Azure Blob Storage
 - **Web UI**: 

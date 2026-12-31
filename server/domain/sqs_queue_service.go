@@ -21,19 +21,21 @@ var (
 	sqsQueueUROnce sync.Once
 	sqsClient      *sqs.Client
 	sqsClientOnce  sync.Once
-	sqsQueueName   = "ocr-tasks-queue"
+	sqsQueueName   = "ocr-tasks"
 )
 
 // sqsQueueService ?AWS SQS????????????
 type sqsQueueService struct {
+	name     string
 	client   *sqs.Client
 	queueURL string
 	fallback QueueService
 }
 
 // NewLocalstackSQSService ?Localstack SQS???????????????
-func NewLocalstackSQSService() QueueService {
+func NewLocalstackSQSService(engine string) QueueService {
 	return &sqsQueueService{
+		name:     sqsQueueName + "-" + engine,
 		fallback: NewCommonQueueService(),
 	}
 }
@@ -108,7 +110,7 @@ func (q *sqsQueueService) getQueueURL(ctx context.Context) (string, error) {
 	// ???????????
 	queueURL := ""
 	getURLOutput, err := client.GetQueueUrl(ctx, &sqs.GetQueueUrlInput{
-		QueueName: aws.String(sqsQueueName),
+		QueueName: aws.String(q.name),
 	})
 	if err != nil {
 		// ?????????
@@ -119,7 +121,7 @@ func (q *sqsQueueService) getQueueURL(ctx context.Context) (string, error) {
 
 		// ??????
 		createOutput, createErr := client.CreateQueue(ctx, &sqs.CreateQueueInput{
-			QueueName: aws.String(sqsQueueName),
+			QueueName: aws.String(q.name),
 			Attributes: map[string]string{
 				"VisibilityTimeout":      "30",
 				"MessageRetentionPeriod": "345600", // 4?
@@ -144,14 +146,12 @@ func (q *sqsQueueService) getQueueURL(ctx context.Context) (string, error) {
 func (q *sqsQueueService) EnqueueOCRTask(ctx context.Context, filename string, storageProvider string) error {
 	client, err := q.getSQSClient(ctx)
 	if err != nil {
-		log.Printf("Warning: Failed to get SQS client: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
 	queueURL, err := q.getQueueURL(ctx)
 	if err != nil {
-		log.Printf("Warning: Failed to get SQS queue URL: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
 	// OCRTask?JSON???????
@@ -170,8 +170,7 @@ func (q *sqsQueueService) EnqueueOCRTask(ctx context.Context, filename string, s
 		MessageBody: aws.String(string(taskJSON)),
 	})
 	if err != nil {
-		log.Printf("Warning: Failed to send message to SQS: %v, using fallback", err)
-		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
+		return fmt.Errorf("failed to enqueue OCR task: %w", err)
 	}
 
 	log.Printf("OCR task enqueued to SQS: file=%s, provider=%s", filename, storageProvider)

@@ -20,11 +20,13 @@ func (failingOCR) ProcessDocument(context.Context, string, io.Reader, []string) 
 
 type recordingRepo struct {
 	domain.OCRResultRepository
-	saved []string
+	saved   []string
+	engines []string
 }
 
 func (r *recordingRepo) SaveOCRResult(_ context.Context, result *domain.OCRResult) error {
 	r.saved = append(r.saved, result.Status)
+	r.engines = append(r.engines, result.EngineName)
 	return nil
 }
 
@@ -36,9 +38,29 @@ func (oneFileStorage) DownloadFile(context.Context, string) (io.Reader, error) {
 
 func TestProcessOCRTaskKeepsFailedStatus(t *testing.T) {
 	repo := &recordingRepo{}
-	processOCRTask(context.Background(), "a.png", "s3", failingOCR{}, repo, nil,
+	processOCRTask(context.Background(), "a.png", "s3", "tesseract", failingOCR{}, repo, nil,
 		func(context.Context, string) (domain.StorageService, error) { return oneFileStorage{}, nil })
 	if len(repo.saved) != 1 || repo.saved[0] != "failed" {
 		t.Fatalf("saved statuses = %v, want [failed]", repo.saved)
+	}
+}
+
+type failingDownload struct{ domain.StorageService }
+
+func (failingDownload) DownloadFile(context.Context, string) (io.Reader, error) {
+	return nil, errors.New("no file")
+}
+
+func (r *recordingRepo) LogError(context.Context, string, string, string, string, string) error {
+	return nil
+}
+
+// ダウンロードの失敗も、担当するエンジンの名前で保存する。
+func TestDownloadFailureIsSavedUnderOwnEngine(t *testing.T) {
+	repo := &recordingRepo{}
+	processOCRTask(context.Background(), "a.png", "s3", "easyocr", failingOCR{}, repo, nil,
+		func(context.Context, string) (domain.StorageService, error) { return failingDownload{}, nil })
+	if len(repo.engines) != 1 || repo.engines[0] != "easyocr" {
+		t.Fatalf("saved engines = %v, want [easyocr]", repo.engines)
 	}
 }

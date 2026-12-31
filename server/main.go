@@ -166,50 +166,11 @@ func main() {
 		}
 	}()
 
-	// OCR?????????????????gRPC????????
-	// ??OCR?????????: MultiOCRClient???
-	var ocrClient domain.OCRClient
-	var multiOCRClient *domain.MultiOCRClient
-
-	// ????????????????????MultiOCRClient???
-	tesseractEndpoint := os.Getenv("OCR_TESSERACT_ENDPOINT")
-	easyOCREndpoint := os.Getenv("OCR_EASYOCR_ENDPOINT")
-
-	if tesseractEndpoint != "" || easyOCREndpoint != "" {
-		// ????????
-		multi, err := domain.NewMultiOCRClient(authToken)
-		if err != nil {
-			log.Printf("Warning: Failed to create MultiOCR client: %v (OCR features will be unavailable)", err)
-		} else {
-			multiOCRClient = multi
-			log.Printf("MultiOCR client initialized with engines: %v", multi.GetAvailableEngines())
-			// ???????????????????ocrClient?????
-			engines := multi.GetAvailableEngines()
-			if len(engines) > 0 {
-				ocrClient = multi.GetClient(engines[0])
-			}
-		}
-		defer func() {
-			if multiOCRClient != nil {
-				if err := multiOCRClient.Close(); err != nil {
-					log.Printf("Error closing MultiOCR client: %v", err)
-				}
-			}
-		}()
-	} else {
-		// ????????????????
-		ocrEndpoint := os.Getenv("OCR_SERVICE_ENDPOINT")
-		if ocrEndpoint == "" {
-			ocrEndpoint = "ocr-service:50052" // ?????
-		}
-
-		client, err := domain.NewOCRClient(ocrEndpoint, authToken)
-		if err != nil {
-			log.Printf("Warning: Failed to create OCR client: %v (OCR features will be unavailable)", err)
-		} else {
-			ocrClient = client
-		}
+	ocrEngines, err := domain.ParseOCREngines(os.Getenv("OCR_ENGINES"))
+	if err != nil {
+		log.Fatal(err)
 	}
+	log.Printf("OCR engines: %v", ocrEngines)
 
 	// OCR??????????????DB????
 	ocrResultRepo, err := domain.NewOCRResultRepository(context.Background())
@@ -230,7 +191,7 @@ func main() {
 		domainService,
 		storageService,
 		fileRepo,
-		ocrClient,
+		ocrEngines,
 		ocrResultRepo,
 	)
 

@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -21,7 +22,8 @@ type ApplicationService struct {
 	greeterService domain.GreeterService
 	storageService domain.StorageService
 	fileRepo       domain.FileMetadataRepository
-	ocrClient      domain.OCRClient           // OCR??????????????????????
+	ocrEngines     []string
+	enqueueOCR     func(ctx context.Context, filename, provider, engine string) error
 	ocrResultRepo  domain.OCRResultRepository // OCR?????
 }
 
@@ -29,14 +31,15 @@ func NewApplicationService(
 	greeterService domain.GreeterService,
 	storageService domain.StorageService,
 	fileRepo domain.FileMetadataRepository,
-	ocrClient domain.OCRClient,
+	ocrEngines []string,
 	ocrResultRepo domain.OCRResultRepository,
 ) *ApplicationService {
 	return &ApplicationService{
 		greeterService: greeterService,
 		storageService: storageService,
 		fileRepo:       fileRepo,
-		ocrClient:      ocrClient,
+		ocrEngines:     ocrEngines,
+		enqueueOCR:     domain.GetQueueManager().EnqueueOCRTask,
 		ocrResultRepo:  ocrResultRepo,
 	}
 }
@@ -147,27 +150,15 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 		log.Printf("Successfully saved file metadata to database")
 	}
 
-	// documents/???images/?????????OCR?????????
-	// namespace?"documents/"???"images/"????"/"????
-	log.Printf("Debug: Checking OCR queue condition - namespace=%s, ocrClient=%v", namespace, s.ocrClient != nil)
-	if (namespace == "documents/" || namespace == "images/") && s.ocrClient != nil {
-		// ????????OCR??????????????????????????
-		queueManager := domain.GetQueueManager()
+	if namespace == "documents/" || namespace == "images/" {
+		// アップロードは成功させ、投入の失敗はログに残す
 		go func() {
-			if err := queueManager.EnqueueOCRTask(context.Background(), filename, provider); err != nil {
-				log.Printf("Warning: Failed to enqueue OCR task via QueueManager: %v", err)
-			} else {
-				log.Printf("OCR task queued via QueueManager for file: %s (provider: %s) - will process with multiple engines", filename, provider)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := s.enqueueAllEngines(ctx, filename, provider); err != nil {
+				log.Printf("Warning: %v", err)
 			}
 		}()
-	} else {
-		// ???????????????????
-		if namespace != "documents/" && namespace != "images/" {
-			log.Printf("Debug: OCR task not enqueued - namespace '%s' is not 'documents/' or 'images/'", namespace)
-		}
-		if s.ocrClient == nil {
-			log.Printf("Debug: OCR task not enqueued - ocrClient is nil")
-		}
 	}
 
 	return stream.SendAndClose(status)
@@ -237,30 +228,24 @@ func (s *ApplicationService) ListFiles(ctx context.Context, req *proto.FileListR
 
 // ProcessOCR ?OCR???????????????????????
 func (s *ApplicationService) ProcessOCR(ctx context.Context, req *proto.OCRRequest) (*proto.OCRResponse, error) {
-	if s.ocrClient == nil {
-		return nil, fmt.Errorf("OCR client is not available")
+	provider := req.GetStorageProvider()
+	switch provider {
+	case "":
+		provider = "s3"
+	case "s3", "gcs", "azure":
+	default:
+		return nil, status.Errorf(codes.InvalidArgument, "unknown storage provider %q", provider)
 	}
 
-	// ???????????????????OCR???????????????
-	// ??: ????????OCR?????????????????????????
-	// ????OCR?????????????????
-
-	// OCR??????????????????????
-	// ?????????????OCR??????????????
-	_, err := s.ocrClient.ProcessDocument(ctx, req.Filename, nil, req.StorageProvider)
-	if err != nil {
+	if err := s.enqueueAllEngines(ctx, req.Filename, provider); err != nil {
 		return &proto.OCRResponse{
-			TaskId:  "",
 			Success: false,
 			Message: fmt.Sprintf("Failed to start OCR processing: %v", err),
-		}, nil // ?????????????????????
+		}, nil
 	}
 
-	// taskID????????OCR????????????????????
-	taskID := req.Filename + "_" + req.StorageProvider + "_" + fmt.Sprintf("%d", time.Now().Unix())
-
 	return &proto.OCRResponse{
-		TaskId:  taskID,
+		TaskId:  req.Filename + "_" + provider + "_" + fmt.Sprintf("%d", time.Now().Unix()),
 		Success: true,
 		Message: "OCR processing started",
 	}, nil
@@ -444,4 +429,15 @@ func (s *ApplicationService) storageFor(ctx context.Context, provider string) (d
 		return nil, status.Errorf(codes.FailedPrecondition, "storage provider %s is not available", provider)
 	}
 	return storage, nil
+}
+
+// enqueueAllEngines は有効な全エンジンのキューにタスクを1件ずつ入れる。
+func (s *ApplicationService) enqueueAllEngines(ctx context.Context, filename, provider string) error {
+	var errs []error
+	for _, engine := range s.ocrEngines {
+		if err := s.enqueueOCR(ctx, filename, provider, engine); err != nil {
+			errs = append(errs, fmt.Errorf("enqueue OCR task for %s: %w", engine, err))
+		}
+	}
+	return errors.Join(errs...)
 }
