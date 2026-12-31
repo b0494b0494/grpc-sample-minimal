@@ -19,7 +19,7 @@ def main():
     
     try:
         # Initialize EasyOCR reader
-        reader = easyocr.Reader(languages, gpu=False)
+        reader = easyocr.Reader(languages, gpu=False, verbose=False)
         
         # Perform OCR
         results = reader.readtext(image_path)

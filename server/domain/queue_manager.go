@@ -40,9 +40,10 @@ func GetQueueManager() *QueueManager {
 }
 
 // GetOrCreateQueue ??????????????????????????????????
-func (qm *QueueManager) GetOrCreateQueue(storageProvider string) (QueueService, error) {
+func (qm *QueueManager) GetOrCreateQueue(storageProvider, engine string) (QueueService, error) {
+	key := storageProvider + "/" + engine
 	qm.mutex.RLock()
-	if queue, exists := qm.queues[storageProvider]; exists {
+	if queue, exists := qm.queues[key]; exists {
 		qm.mutex.RUnlock()
 		return queue, nil
 	}
@@ -53,28 +54,28 @@ func (qm *QueueManager) GetOrCreateQueue(storageProvider string) (QueueService, 
 	defer qm.mutex.Unlock()
 
 	// ??????????goroutine??????????????
-	if queue, exists := qm.queues[storageProvider]; exists {
+	if queue, exists := qm.queues[key]; exists {
 		return queue, nil
 	}
 
 	// ??????????
-	queueService, err := NewQueueService(storageProvider)
+	queueService, err := NewQueueService(storageProvider, engine)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create queue service for %s: %w", storageProvider, err)
 	}
 
-	qm.queues[storageProvider] = queueService
+	qm.queues[key] = queueService
 	log.Printf("Queue service created for storage provider: %s", storageProvider)
 	return queueService, nil
 }
 
 // EnqueueOCRTask ?OCR?????????????????????????
-func (qm *QueueManager) EnqueueOCRTask(ctx context.Context, filename string, storageProvider string) error {
+func (qm *QueueManager) EnqueueOCRTask(ctx context.Context, filename, storageProvider, engine string) error {
 	if !qm.enabled {
 		return fmt.Errorf("queue manager is disabled")
 	}
 
-	queue, err := qm.GetOrCreateQueue(storageProvider)
+	queue, err := qm.GetOrCreateQueue(storageProvider, engine)
 	if err != nil {
 		return fmt.Errorf("failed to get queue for %s: %w", storageProvider, err)
 	}
@@ -96,12 +97,12 @@ func (qm *QueueManager) EnqueueOCRTask(ctx context.Context, filename string, sto
 }
 
 // DequeueOCRTask ???????????????????OCR????????
-func (qm *QueueManager) DequeueOCRTask(ctx context.Context, storageProvider string) (*OCRTask, error) {
+func (qm *QueueManager) DequeueOCRTask(ctx context.Context, storageProvider, engine string) (*OCRTask, error) {
 	if !qm.enabled {
 		return nil, fmt.Errorf("queue manager is disabled")
 	}
 
-	queue, err := qm.GetOrCreateQueue(storageProvider)
+	queue, err := qm.GetOrCreateQueue(storageProvider, engine)
 	if err != nil {
 		log.Printf("ERROR: QueueManager failed to get queue for %s: %v", storageProvider, err)
 		return nil, fmt.Errorf("failed to get queue for %s: %w", storageProvider, err)

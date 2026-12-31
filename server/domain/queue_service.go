@@ -32,12 +32,13 @@ var (
 
 // NewQueueService ????????????????????????????????
 // ????????????????????????????
-func NewQueueService(storageProvider string) (QueueService, error) {
+func NewQueueService(storageProvider, engine string) (QueueService, error) {
 	queueServiceMutex.Lock()
 	defer queueServiceMutex.Unlock()
 
 	// ??????????????
-	if instance, exists := queueServiceInstances[storageProvider]; exists {
+	key := storageProvider + "/" + engine
+	if instance, exists := queueServiceInstances[key]; exists {
 		return instance, nil
 	}
 
@@ -46,20 +47,20 @@ func NewQueueService(storageProvider string) (QueueService, error) {
 	switch storageProvider {
 	case "s3":
 		// AWS: Localstack SQS???
-		instance = NewLocalstackSQSService()
+		instance = NewLocalstackSQSService(engine)
 	case "gcs":
 		// GCP: Pub/Sub???
-		instance = NewGCPPubSubService()
+		instance = NewGCPPubSubService(engine)
 	case "azure":
 		// Azure: Azurite Queue Storage???????10001?
-		instance = NewAzuriteQueueService()
+		instance = NewAzuriteQueueService(engine)
 	default:
 		// ?????: in-memory???????
 		instance = NewCommonQueueService()
 	}
 
 	// ?????????
-	queueServiceInstances[storageProvider] = instance
+	queueServiceInstances[key] = instance
 	return instance, nil
 }
 

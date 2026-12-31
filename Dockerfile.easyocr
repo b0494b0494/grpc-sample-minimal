@@ -42,6 +42,8 @@ RUN mkdir -p /app/data
 
 # EasyOCR????????PyTorch????????
 RUN pip3 install --no-cache-dir easyocr
+# モデルをビルド時に取得する(初回の処理で時間切れにならないように)
+RUN python3 -c "import easyocr; easyocr.Reader(['ja', 'en'], gpu=False, verbose=False)"
 
 COPY --from=builder /app/ocr-easyocr-service /app/ocr-easyocr-service
 COPY --from=builder /app/proto/*.go /app/proto/
