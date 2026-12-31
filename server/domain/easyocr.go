@@ -169,6 +169,7 @@ func (e *easyOCREngine) processPDF(ctx context.Context, filename string, content
 	// ????OCR??
 	var allText strings.Builder
 	var totalConfidence float64
+	succeeded := 0
 	pages := make([]OCRPage, 0, len(images))
 
 	for pageNum, img := range images {
@@ -189,6 +190,7 @@ func (e *easyOCREngine) processPDF(ctx context.Context, filename string, content
 		allText.WriteString(fmt.Sprintf("\n--- Page %d ---\n", pageNum+1))
 		allText.WriteString(text)
 		totalConfidence += confidence
+		succeeded++
 		pages = append(pages, OCRPage{
 			PageNumber: pageNum + 1,
 			Text:       text,
@@ -199,7 +201,7 @@ func (e *easyOCREngine) processPDF(ctx context.Context, filename string, content
 	}
 
 	// ?????
-	if len(pages) == 0 {
+	if succeeded == 0 {
 		result.Status = "failed"
 		result.Error = fmt.Errorf("no pages were successfully processed")
 		return result, result.Error

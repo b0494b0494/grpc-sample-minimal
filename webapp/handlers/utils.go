@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"sync"
@@ -70,7 +71,12 @@ func UnregisterChatClient(ch chan string) {
 func BroadcastChat(msg string) {
 	chatClientsMutex.Lock()
 	for c := range chatClients {
-		c <- msg
+		// 受信が追いつかない相手は飛ばす。ロックを持ったまま待つと全員が止まる。
+		select {
+		case c <- msg:
+		default:
+			log.Print("chat: dropped a message for a slow client")
+		}
 	}
 	chatClientsMutex.Unlock()
 }

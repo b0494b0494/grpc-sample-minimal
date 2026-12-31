@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"image"
+	_ "image/gif"  // image.Decode で GIF を読む
+	_ "image/jpeg" // image.Decode で JPEG を読む
 	"image/png"
 	"io"
 	"log"
@@ -143,6 +145,7 @@ func (e *tesseractEngine) processPDF(ctx context.Context, filename string, conte
 	// ????OCR??
 	var allText strings.Builder
 	var totalConfidence float64
+	succeeded := 0
 	pages := make([]OCRPage, 0, len(images))
 
 	for pageNum, img := range images {
@@ -163,6 +166,7 @@ func (e *tesseractEngine) processPDF(ctx context.Context, filename string, conte
 		allText.WriteString(fmt.Sprintf("\n--- Page %d ---\n", pageNum+1))
 		allText.WriteString(text)
 		totalConfidence += confidence
+		succeeded++
 		pages = append(pages, OCRPage{
 			PageNumber: pageNum + 1,
 			Text:       text,
@@ -173,7 +177,7 @@ func (e *tesseractEngine) processPDF(ctx context.Context, filename string, conte
 	}
 
 	// ?????
-	if len(pages) == 0 {
+	if succeeded == 0 {
 		result.Status = "failed"
 		result.Error = fmt.Errorf("no pages were successfully processed")
 		return result, result.Error

@@ -30,14 +30,16 @@ func (s *greeterService) SayHello(ctx context.Context, name string) (string, err
 
 func (s *greeterService) StreamCounter(ctx context.Context, limit int32, stream pb.Greeter_StreamCounterServer) error {
 	for i := 0; i < int(limit); i++ {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-			if err := stream.Send(&pb.CounterReply{Count: int32(i + 1)}); err != nil {
-				return err
+		// 返信の間だけ待つ。最後の返信の後は待たない。
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Second):
 			}
-			time.Sleep(time.Second)
+		}
+		if err := stream.Send(&pb.CounterReply{Count: int32(i + 1)}); err != nil {
+			return err
 		}
 	}
 	return nil

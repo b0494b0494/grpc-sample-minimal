@@ -40,7 +40,12 @@ func (c *popplerPDFConverter) ConvertPDFToImages(ctx context.Context, pdfContent
 	}()
 
 	// 2. ??????????????????
-	tempDir := filepath.Dir(tempPDF.Name())
+	// 同時に動く変換がページを取り違えないように、呼び出しごとに分ける
+	tempDir, err := os.MkdirTemp("", "pdf-pages-")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp dir: %w", err)
+	}
+	defer os.RemoveAll(tempDir)
 	outputPrefix := filepath.Join(tempDir, "pdf_page")
 
 	// 3. pdftoppm?PDF?PNG???
