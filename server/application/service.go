@@ -9,7 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+
 	"grpc-sample-minimal/proto"
 	"grpc-sample-minimal/server/domain"
 )
@@ -192,6 +195,9 @@ func (s *ApplicationService) DownloadFile(req *proto.FileDownloadRequest, stream
 	}
 
 	reader, err := storage.DownloadFile(stream.Context(), req.GetFilename())
+	if domain.IsNotFound(err) {
+		return status.Error(codes.NotFound, "file not found")
+	}
 	if err != nil {
 		return err
 	}

@@ -2,9 +2,14 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"strings"
+
+	"cloud.google.com/go/storage"
+	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	pb "grpc-sample-minimal/proto"
 )
@@ -66,4 +71,12 @@ func BuildStoragePath(filename string) string {
 	filename = strings.TrimPrefix(filename, "media/")
 	filename = strings.TrimPrefix(filename, "others/")
 	return namespace + filename
+}
+
+// IsNotFound は、保存先に対象のファイルがないことを表すエラーかを返す。
+func IsNotFound(err error) bool {
+	var noSuchKey *s3types.NoSuchKey
+	return errors.As(err, &noSuchKey) ||
+		errors.Is(err, storage.ErrObjectNotExist) ||
+		bloberror.HasCode(err, bloberror.BlobNotFound)
 }

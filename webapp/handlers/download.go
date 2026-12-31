@@ -2,11 +2,16 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"time"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	pb "grpc-sample-minimal/proto"
 )
 
@@ -34,6 +39,18 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 	stream, err := c.DownloadFile(ctx, &pb.FileDownloadRequest{Filename: filename, StorageProvider: provider})
 	if err != nil {
 		WriteJSONError(w, "Failed to open download stream", http.StatusInternalServerError)
+		return
+	}
+
+	// ヘッダーを書く前に最初の受信をして、失敗を状態コードで返す
+	chunk, err := stream.Recv()
+	if err != nil && !errors.Is(err, io.EOF) {
+		if status.Code(err) == codes.NotFound {
+			WriteJSONError(w, "File not found", http.StatusNotFound)
+			return
+		}
+		log.Printf("download failed: %v", err)
+		WriteJSONError(w, "Failed to download file", http.StatusInternalServerError)
 		return
 	}
 
@@ -73,17 +90,18 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
 	}
 
-	for {
-		chunk, err := stream.Recv()
-		if err != nil {
-			break
-		}
-		if _, err := w.Write(chunk.GetContent()); err != nil {
+	for err == nil {
+		if _, werr := w.Write(chunk.GetContent()); werr != nil {
 			return
 		}
 		if flusher, ok := w.(http.Flusher); ok {
 			flusher.Flush()
 		}
+		chunk, err = stream.Recv()
 	}
-	w.WriteHeader(http.StatusOK)
+	if !errors.Is(err, io.EOF) {
+		// 送信済みなので状態コードは変えられない。接続を切って途中切れを伝える。
+		log.Printf("download interrupted: %v", err)
+		panic(http.ErrAbortHandler)
+	}
 }

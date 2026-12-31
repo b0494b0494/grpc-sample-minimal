@@ -145,7 +145,7 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 			continue
 		}
 		result.StorageProvider = storageProvider
-		result.Status = "completed"
+		markStatus(result)
 		if result.ProcessedAt.IsZero() {
 			result.ProcessedAt = time.Now()
 		}
@@ -598,7 +598,7 @@ func processOCRTask(
 			continue
 		}
 		result.StorageProvider = storageProvider
-		result.Status = "completed"
+		markStatus(result)
 		if result.ProcessedAt.IsZero() {
 			result.ProcessedAt = time.Now()
 		}
@@ -677,4 +677,13 @@ func saveFailedResult(ctx context.Context, filename string, storageProvider stri
 // contains ????????????????????????????????????
 func contains(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
+}
+
+// markStatus はエンジンが失敗を返した結果を completed で上書きしない。
+func markStatus(result *domain.OCRResult) {
+	if result.Error != nil || result.Status == "failed" {
+		result.Status = "failed"
+		return
+	}
+	result.Status = "completed"
 }

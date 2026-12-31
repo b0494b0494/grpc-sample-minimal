@@ -16,7 +16,7 @@ func ChatStreamHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	messageChan := make(chan string)
+	messageChan := make(chan string, 16)
 	RegisterChatClient(messageChan)
 	defer UnregisterChatClient(messageChan)
 
