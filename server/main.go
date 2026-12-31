@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net"
 	"os"
@@ -125,7 +126,18 @@ func (s *server) CompareOCRResults(ctx context.Context, req *pb.OCRComparisonReq
 	return s.appService.CompareOCRResults(ctx, req)
 }
 
+// requireAuthToken は、空のトークンで認証が通らないように起動前に確認する。
+func requireAuthToken(token string) error {
+	if token == "" {
+		return errors.New("AUTH_TOKEN is not set")
+	}
+	return nil
+}
+
 func main() {
+	if err := requireAuthToken(authToken); err != nil {
+		log.Fatal(err)
+	}
 	domainService := domain.NewGreeterService()
 	storageService, err := domain.NewS3StorageService()
 	if err != nil {

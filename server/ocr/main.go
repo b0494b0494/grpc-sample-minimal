@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -333,7 +334,18 @@ func authInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServe
 	return handler(ctx, req)
 }
 
+// requireAuthToken は、空のトークンで認証が通らないように起動前に確認する。
+func requireAuthToken(token string) error {
+	if token == "" {
+		return errors.New("AUTH_TOKEN is not set")
+	}
+	return nil
+}
+
 func main() {
+	if err := requireAuthToken(authToken); err != nil {
+		log.Fatal(err)
+	}
 	// OCR????????
 	ocrService := domain.NewOCRService()
 
