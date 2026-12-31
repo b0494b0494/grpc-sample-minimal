@@ -28,3 +28,7 @@ webapp/node_modules/
 # proto/*.pb.go
 # proto/*_grpc.pb.go
 .tools/
+
+# agent local files
+.claude/settings.local.json
+.claude/.cc-writes

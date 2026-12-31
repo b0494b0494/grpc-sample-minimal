@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  Language: ja
+  All artifacts must be written in ja.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  gRPC のサンプルアプリ。Go (server, server/ocr, client, webapp のバックエンド) と
+  React + Vite (webapp/src)。ストレージとキューは S3/GCS/Azure のエミュレータを使う。
+  API の定義は proto/greeter.proto。完了の条件は make verify。
+skillsScope: project
+
+rules:
+  proposal:
+    - やらないことを明記する
+  tasks:
+    - 各タスクは検証方法(テスト名かコマンド)を持つ
