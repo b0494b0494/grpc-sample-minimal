@@ -42,7 +42,7 @@ func (c *popplerPDFConverter) ConvertPDFToImages(ctx context.Context, pdfContent
 	// 2. ??????????????????
 	tempDir := filepath.Dir(tempPDF.Name())
 	outputPrefix := filepath.Join(tempDir, "pdf_page")
-	
+
 	// 3. pdftoppm?PDF?PNG???
 	// pdftoppm -png -r 150 input.pdf output_prefix
 	// ??: output_prefix-01.png, output_prefix-02.png, ...
@@ -125,7 +125,7 @@ func loadPNGFiles(dir, prefix string) ([]image.Image, error) {
 
 		img, _, err := image.Decode(file)
 		file.Close()
-		
+
 		if err != nil {
 			continue // ??????????????
 		}
@@ -150,7 +150,7 @@ func extractPageNumber(filePath string) int {
 	if len(parts) < 2 {
 		return 0
 	}
-	
+
 	// ???????????
 	pageNum, _ := strconv.Atoi(parts[len(parts)-1])
 	return pageNum

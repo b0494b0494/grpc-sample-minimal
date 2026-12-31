@@ -119,37 +119,37 @@ func (e *easyOCREngine) callEasyOCR(imagePath string) (string, float64, error) {
 	if scriptPath == "" {
 		scriptPath = "/app/easyocr_script.py"
 	}
-	
+
 	// ???????????????
 	langsStr := strings.Join(e.languages, ",")
-	
+
 	// Python????????
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	
+
 	cmd := exec.CommandContext(ctx, "python3", scriptPath, imagePath, langsStr)
-	
+
 	// ?????????????
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", 0.0, fmt.Errorf("EasyOCR script execution failed: %w (output: %s)", err, string(output))
 	}
-	
+
 	// JSON??????
 	var result struct {
 		Text       string  `json:"text"`
 		Confidence float64 `json:"confidence"`
 		Error      string  `json:"error,omitempty"`
 	}
-	
+
 	if err := json.Unmarshal(output, &result); err != nil {
 		return "", 0.0, fmt.Errorf("failed to parse EasyOCR output: %w (output: %s)", err, string(output))
 	}
-	
+
 	if result.Error != "" {
 		return "", 0.0, fmt.Errorf("EasyOCR error: %s", result.Error)
 	}
-	
+
 	return result.Text, result.Confidence, nil
 }
 

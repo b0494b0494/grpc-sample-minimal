@@ -24,7 +24,7 @@ var (
 )
 
 // server is used to implement proto.GreeterServer.
-type server struct{
+type server struct {
 	pb.UnimplementedGreeterServer
 	appService *application.ApplicationService
 }
@@ -131,7 +131,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create S3 storage service: %v", err)
 	}
-	
+
 	// Initialize file metadata repository (SQLite)
 	fileRepo, err := domain.NewFileMetadataRepository(context.Background())
 	if err != nil {
@@ -144,16 +144,16 @@ func main() {
 			}
 		}
 	}()
-	
+
 	// OCR?????????????????gRPC????????
 	// ??OCR?????????: MultiOCRClient???
 	var ocrClient domain.OCRClient
 	var multiOCRClient *domain.MultiOCRClient
-	
+
 	// ????????????????????MultiOCRClient???
 	tesseractEndpoint := os.Getenv("OCR_TESSERACT_ENDPOINT")
 	easyOCREndpoint := os.Getenv("OCR_EASYOCR_ENDPOINT")
-	
+
 	if tesseractEndpoint != "" || easyOCREndpoint != "" {
 		// ????????
 		multi, err := domain.NewMultiOCRClient(authToken)
@@ -181,7 +181,7 @@ func main() {
 		if ocrEndpoint == "" {
 			ocrEndpoint = "ocr-service:50052" // ?????
 		}
-		
+
 		client, err := domain.NewOCRClient(ocrEndpoint, authToken)
 		if err != nil {
 			log.Printf("Warning: Failed to create OCR client: %v (OCR features will be unavailable)", err)
@@ -189,7 +189,7 @@ func main() {
 			ocrClient = client
 		}
 	}
-	
+
 	// OCR??????????????DB????
 	ocrResultRepo, err := domain.NewOCRResultRepository(context.Background())
 	if err != nil {
@@ -204,10 +204,10 @@ func main() {
 			}
 		}
 	}()
-	
+
 	appService := application.NewApplicationService(
-		domainService, 
-		storageService, 
+		domainService,
+		storageService,
 		fileRepo,
 		ocrClient,
 		ocrResultRepo,

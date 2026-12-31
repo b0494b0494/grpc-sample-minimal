@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sync"
 	"strings"
+	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
@@ -15,12 +15,12 @@ import (
 )
 
 var (
-	azureQueueClient     *azqueue.ServiceClient
-	azureQueueClientOnce sync.Once
-	azureQueueClientErr  error
-	azureQueueName       = "ocr-tasks-queue"
+	azureQueueClient         *azqueue.ServiceClient
+	azureQueueClientOnce     sync.Once
+	azureQueueClientErr      error
+	azureQueueName           = "ocr-tasks-queue"
 	azureQueueClientInstance *azqueue.QueueClient // ???????????????
-	azureQueueClientMutex sync.Mutex
+	azureQueueClientMutex    sync.Mutex
 )
 
 // azureQueueService Azure Queue Storage????
@@ -48,7 +48,7 @@ func (q *azureQueueService) getAzureQueueServiceClient(ctx context.Context) (*az
 		if azureEndpoint == "" {
 			azureEndpoint = "http://azurite:10000"
 		}
-		
+
 		// Queue Storage?????????10001???
 		// Blob Storage?10000????Queue?10001???
 		queueEndpoint := ""
@@ -80,7 +80,7 @@ func (q *azureQueueService) getAzureQueueServiceClient(ctx context.Context) (*az
 
 		// Azure Queue Storage????URL
 		serviceURL := fmt.Sprintf("%s/%s", queueEndpoint, accountName)
-		
+
 		credential, err := azqueue.NewSharedKeyCredential(accountName, accountKey)
 		if err != nil {
 			azureQueueClientErr = fmt.Errorf("failed to create Azure Queue credential: %w", err)
@@ -113,7 +113,7 @@ func (q *azureQueueService) getAzureQueueServiceClient(ctx context.Context) (*az
 func (q *azureQueueService) getQueueClient(ctx context.Context) (*azqueue.QueueClient, error) {
 	azureQueueClientMutex.Lock()
 	defer azureQueueClientMutex.Unlock()
-	
+
 	// ??????????????????????????????
 	if azureQueueClientInstance != nil {
 		log.Printf("DEBUG: Using existing global queue client")
@@ -126,7 +126,7 @@ func (q *azureQueueService) getQueueClient(ctx context.Context) (*azqueue.QueueC
 	}
 
 	queueClient := serviceClient.NewQueueClient(azureQueueName)
-	
+
 	// ??????????????????????
 	_, err = queueClient.GetProperties(ctx, nil)
 	if err != nil {
@@ -134,7 +134,7 @@ func (q *azureQueueService) getQueueClient(ctx context.Context) (*azqueue.QueueC
 		if err, ok := err.(*azcore.ResponseError); ok && err != nil {
 			respErr = err
 		}
-		
+
 		// ??????????????
 		if respErr != nil && respErr.StatusCode == 404 {
 			_, createErr := queueClient.Create(ctx, nil)
@@ -164,13 +164,13 @@ func (q *azureQueueService) getQueueClient(ctx context.Context) (*azqueue.QueueC
 
 func (q *azureQueueService) EnqueueOCRTask(ctx context.Context, filename string, storageProvider string) error {
 	log.Printf("DEBUG: Azure Queue EnqueueOCRTask called: file=%s, provider=%s", filename, storageProvider)
-	
+
 	queueClient, err := q.getQueueClient(ctx)
 	if err != nil {
 		log.Printf("ERROR: Failed to get Azure Queue client for file=%s: %v, using fallback", filename, err)
 		return q.fallback.EnqueueOCRTask(ctx, filename, storageProvider)
 	}
-	
+
 	log.Printf("DEBUG: Azure Queue client obtained successfully for file=%s", filename)
 
 	// OCRTask?JSON???????
@@ -198,7 +198,7 @@ func (q *azureQueueService) EnqueueOCRTask(ctx context.Context, filename string,
 
 func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error) {
 	log.Printf("DEBUG: Azure Queue DequeueOCRTask called - THIS LOG MUST APPEAR")
-	
+
 	queueClient, err := q.getQueueClient(ctx)
 	if err != nil {
 		log.Printf("ERROR: Failed to get Azure Queue client for dequeue: %v, using fallback", err)
@@ -228,7 +228,7 @@ func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error
 
 	message := response.Messages[0]
 	log.Printf("DEBUG: Message received from Azure Queue, MessageID: %v", message.MessageID)
-	
+
 	// ????????????
 	messageText := ""
 	if message.MessageText != nil {
@@ -254,7 +254,7 @@ func (q *azureQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error
 	}
 
 	log.Printf("SUCCESS: OCR task dequeued from Azure Queue: file=%s, provider=%s", task.Filename, task.StorageProvider)
-	
+
 	// ??????VisibilityTimeout?????????????????????????
 	// ???OCR??????????DeleteOCRTaskMessage???
 	return &task, nil
@@ -267,18 +267,18 @@ func (q *azureQueueService) DeleteOCRTaskMessage(ctx context.Context, messageID 
 		log.Printf("ERROR: Failed to get Azure Queue client for delete: %v", err)
 		return err
 	}
-	
+
 	if messageID == "" || popReceipt == "" {
 		log.Printf("WARNING: Cannot delete message without MessageID and PopReceipt")
 		return fmt.Errorf("messageID and popReceipt are required")
 	}
-	
+
 	_, err = queueClient.DeleteMessage(ctx, messageID, popReceipt, nil)
 	if err != nil {
 		log.Printf("ERROR: Failed to delete message from Azure Queue: %v", err)
 		return err
 	}
-	
+
 	log.Printf("SUCCESS: Deleted message from Azure Queue: MessageID=%s", messageID)
 	return nil
 }

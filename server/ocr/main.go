@@ -29,9 +29,9 @@ var (
 // ocrServer ?OCR?????????gRPC????
 type ocrServer struct {
 	pb.UnimplementedGreeterServer
-	ocrService       domain.OCRService
-	ocrResultRepo    domain.OCRResultRepository
-	fileMetadataRepo domain.FileMetadataRepository
+	ocrService        domain.OCRService
+	ocrResultRepo     domain.OCRResultRepository
+	fileMetadataRepo  domain.FileMetadataRepository
 	getStorageService func(ctx context.Context, provider string) (domain.StorageService, error)
 }
 
@@ -39,10 +39,10 @@ type ocrServer struct {
 func (s *ocrServer) ProcessOCR(ctx context.Context, req *pb.OCRRequest) (*pb.OCRResponse, error) {
 	// ???ID???
 	taskID := req.Filename + "_" + req.StorageProvider + "_" + fmt.Sprintf("%d", time.Now().Unix())
-	
+
 	// ????OCR?????
 	go s.processOCRAsync(context.Background(), req.Filename, req.StorageProvider)
-	
+
 	return &pb.OCRResponse{
 		TaskId:  taskID,
 		Success: true,
@@ -60,9 +60,9 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 			s.saveFailedResult(ctx, filename, storageProvider, err)
 		}
 	}()
-	
+
 	log.Printf("Starting OCR processing for file: %s (provider: %s)", filename, storageProvider)
-	
+
 	// 1. ??????????????????
 	storageService, err := s.getStorageService(ctx, storageProvider)
 	if err != nil {
@@ -70,7 +70,7 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 		s.saveFailedResult(ctx, filename, storageProvider, err)
 		return
 	}
-	
+
 	// ???????????storage_path???
 	var contentReader io.Reader
 	if s.fileMetadataRepo != nil {
@@ -83,21 +83,21 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 			// ???????????????storage_path???
 			log.Printf("Using storage_path from DB: %s", metadata.StoragePath)
 			contentReader, err = storageService.DownloadFileByPath(ctx, metadata.StoragePath)
-		if err != nil {
-			log.Printf("Failed to download file by path: %v, trying with filename", err)
-			// ???????: filename???
-			var fallbackErr error
-			contentReader, fallbackErr = storageService.DownloadFile(ctx, filename)
-			if fallbackErr != nil {
-				log.Printf("Failed to download file with filename fallback: %v", fallbackErr)
-				err = fallbackErr // ????????????
+			if err != nil {
+				log.Printf("Failed to download file by path: %v, trying with filename", err)
+				// ???????: filename???
+				var fallbackErr error
+				contentReader, fallbackErr = storageService.DownloadFile(ctx, filename)
+				if fallbackErr != nil {
+					log.Printf("Failed to download file with filename fallback: %v", fallbackErr)
+					err = fallbackErr // ????????????
+				} else {
+					log.Printf("Successfully downloaded file with filename fallback")
+					err = nil // ??????????????????
+				}
 			} else {
-				log.Printf("Successfully downloaded file with filename fallback")
-				err = nil // ??????????????????
+				log.Printf("Successfully downloaded file using storage_path from DB")
 			}
-		} else {
-			log.Printf("Successfully downloaded file using storage_path from DB")
-		}
 		} else {
 			// ???????????????filename???
 			log.Printf("File metadata not found in DB (metadata=%v), using filename to build path", metadata)
@@ -108,19 +108,19 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 		log.Printf("fileMetadataRepo is nil, using filename to build path")
 		contentReader, err = storageService.DownloadFile(ctx, filename)
 	}
-	
+
 	if err != nil {
 		log.Printf("Failed to download file: %v", err)
 		s.saveFailedResult(ctx, filename, storageProvider, err)
 		return
 	}
-	
+
 	if contentReader == nil {
 		log.Printf("contentReader is nil after download attempt")
 		s.saveFailedResult(ctx, filename, storageProvider, fmt.Errorf("contentReader is nil"))
 		return
 	}
-	
+
 	// 2. OCR?????????????????
 	engineNames := getEngineNames()
 	results, err := s.ocrService.ProcessDocument(ctx, filename, contentReader, engineNames)
@@ -129,14 +129,14 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 		s.saveFailedResult(ctx, filename, storageProvider, err)
 		return
 	}
-	
+
 	// 3. ??????????????
 	if len(results) == 0 {
 		log.Printf("No OCR results returned for file: %s", filename)
 		s.saveFailedResult(ctx, filename, storageProvider, fmt.Errorf("no OCR results returned"))
 		return
 	}
-	
+
 	// ???????????
 	for engineName, result := range results {
 		if result == nil {
@@ -154,7 +154,7 @@ func (s *ocrServer) processOCRAsync(ctx context.Context, filename string, storag
 			log.Printf("OCR result saved for engine %s: %s", engineName, filename)
 		}
 	}
-	
+
 	log.Printf("OCR processing completed for file: %s with %d engine(s)", filename, len(results))
 }
 
@@ -163,12 +163,12 @@ func (s *ocrServer) saveFailedResult(ctx context.Context, filename string, stora
 	result := &domain.OCRResult{
 		Filename:        filename,
 		StorageProvider: storageProvider,
-		EngineName:     "tesseract",
-		Status:         "failed",
-		Error:          err,
-		ProcessedAt:    time.Now(),
+		EngineName:      "tesseract",
+		Status:          "failed",
+		Error:           err,
+		ProcessedAt:     time.Now(),
 	}
-	
+
 	if saveErr := s.ocrResultRepo.SaveOCRResult(ctx, result); saveErr != nil {
 		log.Printf("Failed to save failed OCR result: %v", saveErr)
 	}
@@ -180,20 +180,20 @@ func (s *ocrServer) GetOCRResult(ctx context.Context, req *pb.OCRResultRequest) 
 	if engineName == "" {
 		engineName = "tesseract" // ?????
 	}
-	
+
 	result, err := s.ocrResultRepo.GetOCRResult(ctx, req.Filename, req.StorageProvider, engineName)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to get OCR result: %v", err)
 	}
-	
+
 	if result == nil {
 		return &pb.OCRResultResponse{
-			Filename:  req.Filename,
+			Filename:   req.Filename,
 			EngineName: engineName,
-			Status:    "not_found",
+			Status:     "not_found",
 		}, nil
 	}
-	
+
 	// OCRPage???
 	pages := make([]*pb.OCRPage, len(result.Pages))
 	for i, page := range result.Pages {
@@ -203,21 +203,21 @@ func (s *ocrServer) GetOCRResult(ctx context.Context, req *pb.OCRResultRequest) 
 			Confidence: page.Confidence,
 		}
 	}
-	
+
 	errorMsg := ""
 	if result.Error != nil {
 		errorMsg = result.Error.Error()
 	}
-	
+
 	return &pb.OCRResultResponse{
-		Filename:     result.Filename,
-		EngineName:   result.EngineName,
+		Filename:      result.Filename,
+		EngineName:    result.EngineName,
 		ExtractedText: result.ExtractedText,
-		Pages:        pages,
-		Status:       result.Status,
-		ErrorMessage: errorMsg,
-		Confidence:   result.Confidence,
-		ProcessedAt: result.ProcessedAt.Unix(),
+		Pages:         pages,
+		Status:        result.Status,
+		ErrorMessage:  errorMsg,
+		Confidence:    result.Confidence,
+		ProcessedAt:   result.ProcessedAt.Unix(),
 	}, nil
 }
 
@@ -227,7 +227,7 @@ func (s *ocrServer) ListOCRResults(ctx context.Context, req *pb.OCRListRequest) 
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to list OCR results: %v", err)
 	}
-	
+
 	summaries := make([]*pb.OCRResultSummary, len(results))
 	for i, result := range results {
 		summaries[i] = &pb.OCRResultSummary{
@@ -237,7 +237,7 @@ func (s *ocrServer) ListOCRResults(ctx context.Context, req *pb.OCRListRequest) 
 			ProcessedAt: result.ProcessedAt.Unix(),
 		}
 	}
-	
+
 	return &pb.OCRListResponse{
 		Results: summaries,
 	}, nil
@@ -249,7 +249,7 @@ func (s *ocrServer) CompareOCRResults(ctx context.Context, req *pb.OCRComparison
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to get OCR comparison: %v", err)
 	}
-	
+
 	pbResults := make([]*pb.OCRResultResponse, len(results))
 	for i, result := range results {
 		pages := make([]*pb.OCRPage, len(result.Pages))
@@ -260,28 +260,28 @@ func (s *ocrServer) CompareOCRResults(ctx context.Context, req *pb.OCRComparison
 				Confidence: page.Confidence,
 			}
 		}
-		
+
 		errorMsg := ""
 		if result.Error != nil {
 			errorMsg = result.Error.Error()
 		}
-		
+
 		pbResults[i] = &pb.OCRResultResponse{
-			Filename:     result.Filename,
-			EngineName:   result.EngineName,
+			Filename:      result.Filename,
+			EngineName:    result.EngineName,
 			ExtractedText: result.ExtractedText,
-			Pages:        pages,
-			Status:       result.Status,
-			ErrorMessage: errorMsg,
-			Confidence:   result.Confidence,
-			ProcessedAt:  result.ProcessedAt.Unix(),
+			Pages:         pages,
+			Status:        result.Status,
+			ErrorMessage:  errorMsg,
+			Confidence:    result.Confidence,
+			ProcessedAt:   result.ProcessedAt.Unix(),
 		}
 	}
-	
+
 	return &pb.OCRComparisonResponse{
-		Filename:      req.Filename,
+		Filename:        req.Filename,
 		StorageProvider: req.StorageProvider,
-		Results:       pbResults,
+		Results:         pbResults,
 	}, nil
 }
 
@@ -291,7 +291,7 @@ func getEngineNames() []string {
 	if enginesEnv == "" {
 		return []string{"tesseract"}
 	}
-	
+
 	engines := strings.Split(enginesEnv, ",")
 	result := make([]string, 0, len(engines))
 	for _, e := range engines {
@@ -300,7 +300,7 @@ func getEngineNames() []string {
 			result = append(result, e)
 		}
 	}
-	
+
 	if len(result) == 0 {
 		return []string{"tesseract"}
 	}
@@ -336,11 +336,11 @@ func authInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServe
 func main() {
 	// OCR????????
 	ocrService := domain.NewOCRService()
-	
+
 	// Tesseract???????
 	tesseractEngine := domain.NewTesseractEngine("jpn+eng")
 	ocrService.RegisterEngine(tesseractEngine)
-	
+
 	// OCR???????????
 	ocrResultRepo, err := domain.NewOCRResultRepository(context.Background())
 	if err != nil {
@@ -353,7 +353,7 @@ func main() {
 			}
 		}
 	}()
-	
+
 	port := os.Getenv("OCR_SERVICE_PORT")
 	if port == "" {
 		port = defaultPort
@@ -364,11 +364,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
 	}
-	
+
 	s := grpc.NewServer(
 		grpc.UnaryInterceptor(authInterceptor),
 	)
-	
+
 	// ????????????????
 	getStorageService := func(ctx context.Context, provider string) (domain.StorageService, error) {
 		switch provider {
@@ -382,7 +382,7 @@ func main() {
 			return nil, fmt.Errorf("unsupported storage provider: %s", provider)
 		}
 	}
-	
+
 	// ????????????????????????
 	fileMetadataRepo, err := domain.NewFileMetadataRepository(context.Background())
 	if err != nil {
@@ -396,22 +396,22 @@ func main() {
 			}
 		}
 	}()
-	
+
 	ocrSrv := &ocrServer{
-		ocrService:       ocrService,
-		ocrResultRepo:    ocrResultRepo,
-		fileMetadataRepo: fileMetadataRepo,
+		ocrService:        ocrService,
+		ocrResultRepo:     ocrResultRepo,
+		fileMetadataRepo:  fileMetadataRepo,
 		getStorageService: getStorageService,
 	}
-	
+
 	// ????????????????????????????????????????????
 	ctx := context.Background()
 	go startOCRWorker(ctx, "azure", ocrService, ocrResultRepo, fileMetadataRepo, getStorageService)
 	go startOCRWorker(ctx, "s3", ocrService, ocrResultRepo, fileMetadataRepo, getStorageService)
 	go startOCRWorker(ctx, "gcs", ocrService, ocrResultRepo, fileMetadataRepo, getStorageService)
-	
+
 	log.Printf("OCR workers started for all storage providers")
-	
+
 	// OCR?????RPC????????
 	// ??: ?????proto.GreeterServer??????????????????
 	// RegisterGreeterServer?OCR???RPC?????
@@ -503,7 +503,7 @@ func processOCRTask(
 	getStorageService func(ctx context.Context, provider string) (domain.StorageService, error),
 ) {
 	log.Printf("Starting OCR processing for file: %s (provider: %s)", filename, storageProvider)
-	
+
 	// 1. ??????????????????
 	storageService, err := getStorageService(ctx, storageProvider)
 	if err != nil {
@@ -511,7 +511,7 @@ func processOCRTask(
 		saveFailedResult(ctx, filename, storageProvider, ocrResultRepo, err)
 		return
 	}
-	
+
 	// ???????????storage_path???
 	var contentReader io.Reader
 	if fileMetadataRepo != nil {
@@ -524,21 +524,21 @@ func processOCRTask(
 			// ???????????????storage_path???
 			log.Printf("Using storage_path from DB: %s", metadata.StoragePath)
 			contentReader, err = storageService.DownloadFileByPath(ctx, metadata.StoragePath)
-		if err != nil {
-			log.Printf("Failed to download file by path: %v, trying with filename", err)
-			// ???????: filename???
-			var fallbackErr error
-			contentReader, fallbackErr = storageService.DownloadFile(ctx, filename)
-			if fallbackErr != nil {
-				log.Printf("Failed to download file with filename fallback: %v", fallbackErr)
-				err = fallbackErr // ????????????
+			if err != nil {
+				log.Printf("Failed to download file by path: %v, trying with filename", err)
+				// ???????: filename???
+				var fallbackErr error
+				contentReader, fallbackErr = storageService.DownloadFile(ctx, filename)
+				if fallbackErr != nil {
+					log.Printf("Failed to download file with filename fallback: %v", fallbackErr)
+					err = fallbackErr // ????????????
+				} else {
+					log.Printf("Successfully downloaded file with filename fallback")
+					err = nil // ??????????????????
+				}
 			} else {
-				log.Printf("Successfully downloaded file with filename fallback")
-				err = nil // ??????????????????
+				log.Printf("Successfully downloaded file using storage_path from DB")
 			}
-		} else {
-			log.Printf("Successfully downloaded file using storage_path from DB")
-		}
 		} else {
 			// ???????????????filename???
 			log.Printf("File metadata not found in DB (metadata=%v), using filename to build path", metadata)
@@ -549,13 +549,13 @@ func processOCRTask(
 		log.Printf("fileMetadataRepo is nil, using filename to build path")
 		contentReader, err = storageService.DownloadFile(ctx, filename)
 	}
-	
+
 	if err != nil {
 		log.Printf("Failed to download file: %v", err)
 		saveFailedResult(ctx, filename, storageProvider, ocrResultRepo, err)
 		return
 	}
-	
+
 	// 2. OCR?????????????????
 	engineNames := getEngineNames()
 	log.Printf("Processing OCR with engines: %v for file: %s", engineNames, filename)
@@ -565,14 +565,14 @@ func processOCRTask(
 		saveFailedResult(ctx, filename, storageProvider, ocrResultRepo, err)
 		return
 	}
-	
+
 	// 3. ??????????????
 	if len(results) == 0 {
 		log.Printf("No OCR results returned for file: %s", filename)
 		saveFailedResult(ctx, filename, storageProvider, ocrResultRepo, fmt.Errorf("no OCR results returned"))
 		return
 	}
-	
+
 	// ???????????
 	successCount := 0
 	for engineName, result := range results {
@@ -594,7 +594,7 @@ func processOCRTask(
 			}
 		}
 	}
-	
+
 	log.Printf("OCR processing completed for file: %s - %d/%d engines succeeded", filename, successCount, len(results))
 }
 
@@ -612,7 +612,7 @@ func saveFailedResult(ctx context.Context, filename string, storageProvider stri
 			errorType = "panic"
 		}
 	}
-	
+
 	result := &domain.OCRResult{
 		Filename:        filename,
 		StorageProvider: storageProvider,
@@ -621,7 +621,7 @@ func saveFailedResult(ctx context.Context, filename string, storageProvider stri
 		Error:           err,
 		ProcessedAt:     time.Now(),
 	}
-	
+
 	// ??????????????3??
 	maxRetries := 3
 	var lastSaveErr error
@@ -643,14 +643,14 @@ func saveFailedResult(ctx context.Context, filename string, storageProvider stri
 			return
 		}
 	}
-	
+
 	// ???????????????????????????
 	if lastSaveErr != nil {
-		log.Printf("CRITICAL: Failed to save failed OCR result after %d attempts. Filename: %s, Provider: %s, Original Error: %v, Save Error: %v", 
+		log.Printf("CRITICAL: Failed to save failed OCR result after %d attempts. Filename: %s, Provider: %s, Original Error: %v, Save Error: %v",
 			maxRetries, filename, storageProvider, err, lastSaveErr)
-		
+
 		// ????????????????????????
-		if logErr := ocrResultRepo.LogError(ctx, filename, storageProvider, "tesseract", "db_error", 
+		if logErr := ocrResultRepo.LogError(ctx, filename, storageProvider, "tesseract", "db_error",
 			fmt.Sprintf("Failed to save OCR result: %v (Original: %v)", lastSaveErr, err)); logErr != nil {
 			log.Printf("CRITICAL: Failed to log error to error_logs table: %v", logErr)
 		}

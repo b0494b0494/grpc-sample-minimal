@@ -25,7 +25,7 @@ var (
 )
 
 type azureStorageService struct {
-	blobClient     *azblob.Client
+	blobClient    *azblob.Client
 	containerName string
 }
 
@@ -91,7 +91,7 @@ func NewAzureStorageService(ctx context.Context) (StorageService, error) {
 	}
 
 	return &azureStorageService{
-		blobClient:     blobClient,
+		blobClient:    blobClient,
 		containerName: containerName,
 	}, nil
 }
@@ -194,50 +194,50 @@ func (s *azureStorageService) DeleteFile(ctx context.Context, filename string) e
 
 func (s *azureStorageService) ListFiles(ctx context.Context) ([]*pb.FileInfo, error) {
 	var files []*pb.FileInfo
-	
+
 	serviceClient := s.blobClient.ServiceClient()
 	containerClient := serviceClient.NewContainerClient(s.containerName)
-	
+
 	pager := containerClient.NewListBlobsFlatPager(nil)
-	
+
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list Azure blobs: %w", err)
 		}
-		
+
 		for _, blob := range page.Segment.BlobItems {
 			name := *blob.Name
-			
+
 			// Skip directory prefixes (names ending with "/")
 			if strings.HasSuffix(name, "/") {
 				continue
 			}
-			
-		var namespace, filename string
-		if strings.HasPrefix(name, "documents/") {
-			namespace = "documents"
-			filename = strings.TrimPrefix(name, "documents/")
-		} else if strings.HasPrefix(name, "images/") {
-			namespace = "images"
-			filename = strings.TrimPrefix(name, "images/")
-		} else if strings.HasPrefix(name, "media/") {
-			namespace = "media"
-			filename = strings.TrimPrefix(name, "media/")
-		} else if strings.HasPrefix(name, "others/") {
-			namespace = "others"
-			filename = strings.TrimPrefix(name, "others/")
-		} else {
-			// Legacy files without namespace
-			namespace = "others"
-			filename = name
-		}
-			
+
+			var namespace, filename string
+			if strings.HasPrefix(name, "documents/") {
+				namespace = "documents"
+				filename = strings.TrimPrefix(name, "documents/")
+			} else if strings.HasPrefix(name, "images/") {
+				namespace = "images"
+				filename = strings.TrimPrefix(name, "images/")
+			} else if strings.HasPrefix(name, "media/") {
+				namespace = "media"
+				filename = strings.TrimPrefix(name, "media/")
+			} else if strings.HasPrefix(name, "others/") {
+				namespace = "others"
+				filename = strings.TrimPrefix(name, "others/")
+			} else {
+				// Legacy files without namespace
+				namespace = "others"
+				filename = name
+			}
+
 			size := int64(0)
 			if blob.Properties != nil && blob.Properties.ContentLength != nil {
 				size = *blob.Properties.ContentLength
 			}
-			
+
 			files = append(files, &pb.FileInfo{
 				Filename:  filename,
 				Namespace: namespace,
@@ -245,6 +245,6 @@ func (s *azureStorageService) ListFiles(ctx context.Context) ([]*pb.FileInfo, er
 			})
 		}
 	}
-	
+
 	return files, nil
 }

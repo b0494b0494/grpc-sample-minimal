@@ -13,10 +13,10 @@ import (
 type OCREngine interface {
 	// Name ??????????"tesseract", "easyocr", "paddleocr"?
 	Name() string
-	
+
 	// ProcessDocument ???????????OCR?????
 	ProcessDocument(ctx context.Context, filename string, content io.Reader) (*OCRResult, error)
-	
+
 	// ProcessImage ???????OCR??????PDF???????????
 	ProcessImage(ctx context.Context, img image.Image) (string, float64, error)
 	// ???: (extracted_text, confidence, error)
@@ -26,13 +26,13 @@ type OCREngine interface {
 type OCRResult struct {
 	StorageProvider string // "azure", "s3", "gcs" - Added for persistence
 	Filename        string
-	EngineName     string // "tesseract", "easyocr", "paddleocr"
+	EngineName      string // "tesseract", "easyocr", "paddleocr"
 	ExtractedText   string
 	Pages           []OCRPage
-	Status         string // "processing", "completed", "failed"
+	Status          string // "processing", "completed", "failed"
 	Error           error
 	ProcessedAt     time.Time
-	Confidence     float64 // ?????
+	Confidence      float64 // ?????
 }
 
 // OCRPage ?????????1?????OCR??
@@ -46,13 +46,13 @@ type OCRPage struct {
 type OCRService interface {
 	// ProcessDocument ??????????????????
 	ProcessDocument(ctx context.Context, filename string, content io.Reader, engineNames []string) (map[string]*OCRResult, error)
-	
+
 	// RegisterEngine ?OCR?????????
 	RegisterEngine(engine OCREngine)
-	
+
 	// ListEngines ????????????????
 	ListEngines() []string
-	
+
 	// GetEngine ??????????????????
 	GetEngine(name string) OCREngine
 }
@@ -81,7 +81,7 @@ func (s *ocrService) RegisterEngine(engine OCREngine) {
 func (s *ocrService) ListEngines() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	
+
 	names := make([]string, 0, len(s.engines))
 	for name := range s.engines {
 		names = append(names, name)
@@ -106,22 +106,22 @@ func (s *ocrService) ProcessDocument(ctx context.Context, filename string, conte
 		}
 		s.mu.RUnlock()
 	}
-	
+
 	results := make(map[string]*OCRResult)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	
+
 	for _, engineName := range engineNames {
 		engine := s.GetEngine(engineName)
 		if engine == nil {
 			// ??????????????????
 			continue
 		}
-		
+
 		wg.Add(1)
 		go func(name string, eng OCREngine) {
 			defer wg.Done()
-			
+
 			// ?????????????????????
 			// ??????????????????????????
 			// ???????????????????io.Reader???
@@ -129,20 +129,20 @@ func (s *ocrService) ProcessDocument(ctx context.Context, filename string, conte
 			result, err := eng.ProcessDocument(ctx, filename, content)
 			if err != nil {
 				result = &OCRResult{
-					Filename:   filename,
-					EngineName: name,
-					Status:     "failed",
-					Error:      err,
+					Filename:    filename,
+					EngineName:  name,
+					Status:      "failed",
+					Error:       err,
 					ProcessedAt: time.Now(),
 				}
 			}
-			
+
 			mu.Lock()
 			results[name] = result
 			mu.Unlock()
 		}(engineName, engine)
 	}
-	
+
 	wg.Wait()
 	return results, nil
 }

@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sync"
 	"net/http"
 	"os"
+	"sync"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -33,14 +33,14 @@ func GetGrpcClient(ctx context.Context) (pb.GreeterClient, *grpc.ClientConn, err
 }
 
 func WriteJSONError(w http.ResponseWriter, message string, statusCode int) {
-    w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(map[string]string{"error": message})
 }
 
 func WriteSSEError(w http.ResponseWriter, message string) {
-    w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-    fmt.Fprintf(w, "event: error\ndata: %s\n\n", message)
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	fmt.Fprintf(w, "event: error\ndata: %s\n\n", message)
 	flusher, ok := w.(http.Flusher)
 	if ok {
 		flusher.Flush()
@@ -48,8 +48,8 @@ func WriteSSEError(w http.ResponseWriter, message string) {
 }
 
 func WriteJSON(w http.ResponseWriter, v any) {
-    w.Header().Set("Content-Type", "application/json; charset=utf-8")
-    _ = json.NewEncoder(w).Encode(v)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // Chat broadcast helpers
@@ -57,21 +57,21 @@ var chatClients = make(map[chan string]bool)
 var chatClientsMutex = &sync.Mutex{}
 
 func RegisterChatClient(ch chan string) {
-    chatClientsMutex.Lock()
-    chatClients[ch] = true
-    chatClientsMutex.Unlock()
+	chatClientsMutex.Lock()
+	chatClients[ch] = true
+	chatClientsMutex.Unlock()
 }
 
 func UnregisterChatClient(ch chan string) {
-    chatClientsMutex.Lock()
-    delete(chatClients, ch)
-    chatClientsMutex.Unlock()
+	chatClientsMutex.Lock()
+	delete(chatClients, ch)
+	chatClientsMutex.Unlock()
 }
 
 func BroadcastChat(msg string) {
-    chatClientsMutex.Lock()
-    for c := range chatClients {
-        c <- msg
-    }
-    chatClientsMutex.Unlock()
+	chatClientsMutex.Lock()
+	for c := range chatClients {
+		c <- msg
+	}
+	chatClientsMutex.Unlock()
 }

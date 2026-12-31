@@ -1,8 +1,8 @@
 package domain
 
 import (
-	"errors"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,10 +18,10 @@ import (
 type OCRClient interface {
 	// ProcessDocument ???????????OCR?????
 	ProcessDocument(ctx context.Context, filename string, content io.Reader, storageProvider string) (*OCRResult, error)
-	
+
 	// GetOCRResult ?OCR???????
 	GetOCRResult(ctx context.Context, filename string, storageProvider string, engineName string) (*OCRResult, error)
-	
+
 	// Close ???????
 	Close() error
 }
@@ -30,8 +30,8 @@ type OCRClient interface {
 // gRPC?????????OCR?????????
 type ocrClientAdapter struct {
 	grpcClient pb.GreeterClient // gRPC?????????????
-	conn       *grpc.ClientConn  // ?????
-	authToken  string            // ??????
+	conn       *grpc.ClientConn // ?????
+	authToken  string           // ??????
 }
 
 // NewOCRClient ?OCR???????????
@@ -43,9 +43,9 @@ func NewOCRClient(endpoint string, authToken string) (OCRClient, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to OCR service: %w", err)
 	}
-	
+
 	client := pb.NewGreeterClient(conn)
-	
+
 	return &ocrClientAdapter{
 		grpcClient: client,
 		conn:       conn,
@@ -57,23 +57,23 @@ func NewOCRClient(endpoint string, authToken string) (OCRClient, error) {
 func (c *ocrClientAdapter) ProcessDocument(ctx context.Context, filename string, content io.Reader, storageProvider string) (*OCRResult, error) {
 	// gRPC????????
 	req := &pb.OCRRequest{
-		Filename:       filename,
+		Filename:        filename,
 		StorageProvider: storageProvider,
 	}
-	
+
 	// ???????????????
 	md := metadata.New(map[string]string{
 		"authorization": c.getAuthToken(ctx),
 	})
 	ctx = metadata.NewOutgoingContext(ctx, md)
-	
+
 	// OCR???????????????????????gRPC?????????????
 	// resp??????????????????ID??????????????????????
 	_, err := c.grpcClient.ProcessOCR(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process OCR: %w", err)
 	}
-	
+
 	// ???????????????????
 	// taskID???????GetOCRResult??????
 	return &OCRResult{
@@ -87,22 +87,22 @@ func (c *ocrClientAdapter) ProcessDocument(ctx context.Context, filename string,
 // GetOCRResult ?OCR????????gRPC?????????????
 func (c *ocrClientAdapter) GetOCRResult(ctx context.Context, filename string, storageProvider string, engineName string) (*OCRResult, error) {
 	req := &pb.OCRResultRequest{
-		Filename:       filename,
+		Filename:        filename,
 		StorageProvider: storageProvider,
-		EngineName:     engineName,
+		EngineName:      engineName,
 	}
-	
+
 	// ???????????????
 	md := metadata.New(map[string]string{
 		"authorization": c.getAuthToken(ctx),
 	})
 	ctx = metadata.NewOutgoingContext(ctx, md)
-	
+
 	resp, err := c.grpcClient.GetOCRResult(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get OCR result: %w", err)
 	}
-	
+
 	// pb.OCRResultResponse?domain.OCRResult???
 	pages := make([]OCRPage, len(resp.Pages))
 	for i, page := range resp.Pages {
@@ -112,12 +112,12 @@ func (c *ocrClientAdapter) GetOCRResult(ctx context.Context, filename string, st
 			Confidence: page.Confidence,
 		}
 	}
-	
+
 	var errObj error
 	if resp.ErrorMessage != "" {
 		errObj = errors.New(resp.ErrorMessage)
 	}
-	
+
 	return &OCRResult{
 		Filename:        resp.Filename,
 		StorageProvider: storageProvider,

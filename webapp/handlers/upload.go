@@ -54,13 +54,13 @@ func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Log filename for debugging
 	log.Printf("Uploading file: filename=%s, size=%d, provider=%s", header.Filename, header.Size, provider)
-	
+
 	filename := header.Filename
 	if filename == "" {
 		WriteJSONError(w, "File has no filename", http.StatusBadRequest)
 		return
 	}
-	
+
 	// For empty files, send at least one chunk with filename to ensure it's received
 	if header.Size == 0 {
 		log.Printf("Empty file detected, sending filename-only chunk")
@@ -111,10 +111,10 @@ func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	WriteJSON(w, map[string]interface{}{
-		"message":        reply.GetMessage(),
-		"filename":      reply.GetFilename(),
-		"bytesWritten":   fmt.Sprintf("%d", reply.GetBytesWritten()),
-		"success":        reply.GetSuccess(),
+		"message":         reply.GetMessage(),
+		"filename":        reply.GetFilename(),
+		"bytesWritten":    fmt.Sprintf("%d", reply.GetBytesWritten()),
+		"success":         reply.GetSuccess(),
 		"storageProvider": reply.GetStorageProvider(),
 	})
 }

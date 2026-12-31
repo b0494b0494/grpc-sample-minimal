@@ -19,8 +19,8 @@ import (
 )
 
 var (
-	s3BucketName = os.Getenv("S3_BUCKET_NAME")
-	awsRegion = os.Getenv("AWS_REGION")
+	s3BucketName       = os.Getenv("S3_BUCKET_NAME")
+	awsRegion          = os.Getenv("AWS_REGION")
 	localstackEndpoint = os.Getenv("LOCALSTACK_ENDPOINT")
 )
 
@@ -33,10 +33,10 @@ func NewS3StorageService() (StorageService, error) {
 	cfg, err := config.LoadDefaultConfig(context.TODO(),
 		config.WithRegion(awsRegion),
 		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider("test", "test", "")),
-				config.WithEndpointResolverWithOptions(aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
-					return aws.Endpoint{URL: localstackEndpoint, SigningRegion: awsRegion},
-						nil
-				})),
+		config.WithEndpointResolverWithOptions(aws.EndpointResolverWithOptionsFunc(func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+			return aws.Endpoint{URL: localstackEndpoint, SigningRegion: awsRegion},
+				nil
+		})),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load AWS SDK config: %w", err)
@@ -64,8 +64,7 @@ func isBucketAlreadyOwnedByYouError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if _, ok := err.(*types.BucketAlreadyOwnedByYou);
-	ok {
+	if _, ok := err.(*types.BucketAlreadyOwnedByYou); ok {
 		return true
 	}
 	return false
@@ -83,9 +82,9 @@ func (s *s3StorageService) UploadFile(ctx context.Context, filename string, cont
 	storagePath := BuildStoragePath(filename)
 
 	_, err = s.s3Client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket: aws.String(s3BucketName),
-		Key:    aws.String(storagePath),
-		Body:   reader,
+		Bucket:        aws.String(s3BucketName),
+		Key:           aws.String(storagePath),
+		Body:          reader,
 		ContentLength: aws.Int64(int64(len(contentBytes))),
 	})
 	if err != nil {
@@ -159,44 +158,44 @@ func (s *s3StorageService) DeleteFile(ctx context.Context, filename string) erro
 
 func (s *s3StorageService) ListFiles(ctx context.Context) ([]*pb.FileInfo, error) {
 	var files []*pb.FileInfo
-	
+
 	paginator := s3.NewListObjectsV2Paginator(s.s3Client, &s3.ListObjectsV2Input{
 		Bucket: aws.String(s3BucketName),
 	})
-	
+
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list S3 objects: %w", err)
 		}
-		
+
 		for _, obj := range page.Contents {
 			// Skip directory prefixes (keys ending with "/")
 			key := aws.ToString(obj.Key)
 			if strings.HasSuffix(key, "/") {
 				continue
 			}
-			
-		// Extract namespace and filename from key (e.g., "documents/file.pdf" -> namespace: "documents/", filename: "file.pdf")
-		var namespace, filename string
-		if strings.HasPrefix(key, "documents/") {
-			namespace = "documents"
-			filename = strings.TrimPrefix(key, "documents/")
-		} else if strings.HasPrefix(key, "images/") {
-			namespace = "images"
-			filename = strings.TrimPrefix(key, "images/")
-		} else if strings.HasPrefix(key, "media/") {
-			namespace = "media"
-			filename = strings.TrimPrefix(key, "media/")
-		} else if strings.HasPrefix(key, "others/") {
-			namespace = "others"
-			filename = strings.TrimPrefix(key, "others/")
-		} else {
-			// Legacy files without namespace
-			namespace = "others"
-			filename = key
-		}
-			
+
+			// Extract namespace and filename from key (e.g., "documents/file.pdf" -> namespace: "documents/", filename: "file.pdf")
+			var namespace, filename string
+			if strings.HasPrefix(key, "documents/") {
+				namespace = "documents"
+				filename = strings.TrimPrefix(key, "documents/")
+			} else if strings.HasPrefix(key, "images/") {
+				namespace = "images"
+				filename = strings.TrimPrefix(key, "images/")
+			} else if strings.HasPrefix(key, "media/") {
+				namespace = "media"
+				filename = strings.TrimPrefix(key, "media/")
+			} else if strings.HasPrefix(key, "others/") {
+				namespace = "others"
+				filename = strings.TrimPrefix(key, "others/")
+			} else {
+				// Legacy files without namespace
+				namespace = "others"
+				filename = key
+			}
+
 			files = append(files, &pb.FileInfo{
 				Filename:  filename,
 				Namespace: namespace,
@@ -204,6 +203,6 @@ func (s *s3StorageService) ListFiles(ctx context.Context) ([]*pb.FileInfo, error
 			})
 		}
 	}
-	
+
 	return files, nil
 }

@@ -1,9 +1,9 @@
 package domain
 
 import (
-	"errors"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -20,13 +20,13 @@ var (
 )
 
 type FileMetadata struct {
-	ID          int64
-	Filename    string
-	Namespace   string
-	Size        int64
+	ID              int64
+	Filename        string
+	Namespace       string
+	Size            int64
 	StorageProvider string
-	StoragePath string
-	UploadedAt  time.Time
+	StoragePath     string
+	UploadedAt      time.Time
 }
 
 type FileMetadataRepository interface {
@@ -55,7 +55,7 @@ func NewFileMetadataRepository(ctx context.Context) (FileMetadataRepository, err
 	if dbPath == "" {
 		dbPath = "/app/data/files.db"
 	}
-	
+
 	// Ensure directory exists
 	dir := filepath.Dir(dbPath)
 	if dir != "." && dir != "" {
@@ -179,7 +179,7 @@ func (r *sqliteFileMetadataRepository) Create(ctx context.Context, metadata *Fil
 		INSERT OR REPLACE INTO file_metadata (filename, namespace, size, storage_provider, storage_path, uploaded_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`
-	
+
 	uploadedAt := metadata.UploadedAt
 	if uploadedAt.IsZero() {
 		uploadedAt = time.Now()
@@ -210,7 +210,7 @@ func (r *sqliteFileMetadataRepository) ListByProvider(ctx context.Context, provi
 	}
 	defer rows.Close()
 
-		var files []*pb.FileInfo
+	var files []*pb.FileInfo
 	for rows.Next() {
 		var filename, namespace string
 		var size int64
@@ -228,12 +228,12 @@ func (r *sqliteFileMetadataRepository) ListByProvider(ctx context.Context, provi
 		}
 
 		log.Printf("DB row: filename=%s, namespace=%s, size=%d, uploaded_at=%v", filename, namespace, size, uploadedAt)
-		
+
 		var uploadedAtUnix int64
 		if !uploadedAt.IsZero() {
 			uploadedAtUnix = uploadedAt.Unix()
 		}
-		
+
 		files = append(files, &pb.FileInfo{
 			Filename:   filename,
 			Namespace:  namespace,
@@ -297,7 +297,7 @@ func NewOCRResultRepository(ctx context.Context) (OCRResultRepository, error) {
 	if dbPath == "" {
 		dbPath = "/app/data/files.db"
 	}
-	
+
 	// Ensure directory exists
 	dir := filepath.Dir(dbPath)
 	if dir != "." && dir != "" {
@@ -312,10 +312,10 @@ func NewOCRResultRepository(ctx context.Context) (OCRResultRepository, error) {
 	}
 
 	repo := &sqliteOCRResultRepository{db: db}
-	
+
 	// ???????initSchema???????????????????
 	// ?????????????????
-	
+
 	return repo, nil
 }
 
@@ -334,17 +334,17 @@ func (r *sqliteOCRResultRepository) SaveOCRResult(ctx context.Context, result *O
 		(filename, storage_provider, engine_name, status, extracted_text, error_message, average_confidence, processed_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`
-	
+
 	processedAt := result.ProcessedAt
 	if processedAt.IsZero() {
 		processedAt = time.Now()
 	}
-	
+
 	errorMsg := ""
 	if result.Error != nil {
 		errorMsg = result.Error.Error()
 	}
-	
+
 	// ?????????????extracted_text??????
 	extractedText := result.ExtractedText
 	if extractedText == "" && len(result.Pages) > 0 {
@@ -353,7 +353,7 @@ func (r *sqliteOCRResultRepository) SaveOCRResult(ctx context.Context, result *O
 		}
 		extractedText = strings.TrimSpace(extractedText)
 	}
-	
+
 	// ????????
 	avgConfidence := result.Confidence
 	if avgConfidence == 0 && len(result.Pages) > 0 {
@@ -363,7 +363,7 @@ func (r *sqliteOCRResultRepository) SaveOCRResult(ctx context.Context, result *O
 		}
 		avgConfidence = sum / float64(len(result.Pages))
 	}
-	
+
 	res, err := tx.ExecContext(ctx, query,
 		result.Filename,
 		result.StorageProvider, // storage_provider
@@ -377,18 +377,18 @@ func (r *sqliteOCRResultRepository) SaveOCRResult(ctx context.Context, result *O
 	if err != nil {
 		return fmt.Errorf("failed to save OCR result: %w", err)
 	}
-	
+
 	ocrResultID, err := res.LastInsertId()
 	if err != nil {
 		return fmt.Errorf("failed to get OCR result ID: %w", err)
 	}
-	
+
 	// ?????????
 	_, err = tx.ExecContext(ctx, "DELETE FROM ocr_pages WHERE ocr_result_id = ?", ocrResultID)
 	if err != nil {
 		return fmt.Errorf("failed to delete existing pages: %w", err)
 	}
-	
+
 	// OCR??????
 	if len(result.Pages) > 0 {
 		pageQuery := `
@@ -407,12 +407,12 @@ func (r *sqliteOCRResultRepository) SaveOCRResult(ctx context.Context, result *O
 			}
 		}
 	}
-	
+
 	// ????????????
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
-	
+
 	return nil
 }
 
@@ -423,12 +423,12 @@ func (r *sqliteOCRResultRepository) GetOCRResult(ctx context.Context, filename s
 		FROM ocr_results
 		WHERE filename = ? AND storage_provider = ? AND engine_name = ?
 	`
-	
+
 	var result OCRResult
 	var resultID int64
 	var errorMsg sql.NullString
 	var processedAt sql.NullTime
-	
+
 	err := r.db.QueryRowContext(ctx, query, filename, provider, engineName).Scan(
 		&resultID,
 		&result.Filename,
@@ -440,21 +440,21 @@ func (r *sqliteOCRResultRepository) GetOCRResult(ctx context.Context, filename s
 		&result.Confidence,
 		&processedAt,
 	)
-	
+
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get OCR result: %w", err)
 	}
-	
+
 	if errorMsg.Valid {
 		result.Error = errors.New(errorMsg.String)
 	}
 	if processedAt.Valid {
 		result.ProcessedAt = processedAt.Time
 	}
-	
+
 	// ????????
 	pagesQuery := `
 		SELECT page_number, text, confidence
@@ -462,13 +462,13 @@ func (r *sqliteOCRResultRepository) GetOCRResult(ctx context.Context, filename s
 		WHERE ocr_result_id = ?
 		ORDER BY page_number
 	`
-	
+
 	rows, err := r.db.QueryContext(ctx, pagesQuery, resultID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query OCR pages: %w", err)
 	}
 	defer rows.Close()
-	
+
 	for rows.Next() {
 		var page OCRPage
 		if err := rows.Scan(&page.PageNumber, &page.Text, &page.Confidence); err != nil {
@@ -477,7 +477,7 @@ func (r *sqliteOCRResultRepository) GetOCRResult(ctx context.Context, filename s
 		}
 		result.Pages = append(result.Pages, page)
 	}
-	
+
 	return &result, nil
 }
 
@@ -489,20 +489,20 @@ func (r *sqliteOCRResultRepository) ListOCRResults(ctx context.Context, provider
 		WHERE storage_provider = ?
 		ORDER BY processed_at DESC
 	`
-	
+
 	rows, err := r.db.QueryContext(ctx, query, provider)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query OCR results: %w", err)
 	}
 	defer rows.Close()
-	
+
 	var results []*OCRResult
 	for rows.Next() {
 		var result OCRResult
 		var resultID int64
 		var errorMsg sql.NullString
 		var processedAt sql.NullTime
-		
+
 		if err := rows.Scan(
 			&resultID,
 			&result.Filename,
@@ -517,17 +517,17 @@ func (r *sqliteOCRResultRepository) ListOCRResults(ctx context.Context, provider
 			log.Printf("Error scanning OCR result row: %v", err)
 			continue
 		}
-		
+
 		if errorMsg.Valid {
 			result.Error = errors.New(errorMsg.String)
 		}
 		if processedAt.Valid {
 			result.ProcessedAt = processedAt.Time
 		}
-		
+
 		results = append(results, &result)
 	}
-	
+
 	return results, nil
 }
 
@@ -539,20 +539,20 @@ func (r *sqliteOCRResultRepository) GetOCRComparison(ctx context.Context, filena
 		WHERE filename = ? AND storage_provider = ?
 		ORDER BY engine_name
 	`
-	
+
 	rows, err := r.db.QueryContext(ctx, query, filename, provider)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query OCR comparison: %w", err)
 	}
 	defer rows.Close()
-	
+
 	var results []*OCRResult
 	for rows.Next() {
 		var result OCRResult
 		var resultID int64
 		var errorMsg sql.NullString
 		var processedAt sql.NullTime
-		
+
 		if err := rows.Scan(
 			&resultID,
 			&result.Filename,
@@ -567,14 +567,14 @@ func (r *sqliteOCRResultRepository) GetOCRComparison(ctx context.Context, filena
 			log.Printf("Error scanning OCR result row: %v", err)
 			continue
 		}
-		
+
 		if errorMsg.Valid {
 			result.Error = errors.New(errorMsg.String)
 		}
 		if processedAt.Valid {
 			result.ProcessedAt = processedAt.Time
 		}
-		
+
 		// ?????????
 		pagesQuery := `
 			SELECT page_number, text, confidence
@@ -582,7 +582,7 @@ func (r *sqliteOCRResultRepository) GetOCRComparison(ctx context.Context, filena
 			WHERE ocr_result_id = ?
 			ORDER BY page_number
 		`
-		
+
 		pageRows, err := r.db.QueryContext(ctx, pagesQuery, resultID)
 		if err == nil {
 			defer pageRows.Close()
@@ -593,10 +593,10 @@ func (r *sqliteOCRResultRepository) GetOCRComparison(ctx context.Context, filena
 				}
 			}
 		}
-		
+
 		results = append(results, &result)
 	}
-	
+
 	return results, nil
 }
 
