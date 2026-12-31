@@ -24,6 +24,8 @@ services:
       - S3_BUCKET_NAME=${S3_BUCKET_NAME}
       - LOCALSTACK_ENDPOINT=${LOCALSTACK_ENDPOINT}
       - GRPC_SERVER_PORT=${GRPC_SERVER_PORT}
+      # 手動の OCR で呼ぶ接続先(host:port)
+      - OCR_TESSERACT_ENDPOINT=ocr-tesseract-service:50052
       # GCS emulator
       - STORAGE_EMULATOR_HOST=fake-gcs:4443
       - GOOGLE_CLOUD_PROJECT=dev-project
@@ -66,8 +68,6 @@ services:
       - grpc-network
     environment:
       - AUTH_TOKEN=${AUTH_TOKEN}
-      - OCR_TESSERACT_ENDPOINT=http://ocr-tesseract-service:50052
-      - OCR_EASYOCR_ENDPOINT=http://ocr-easyocr-service:50053
 
   ocr-tesseract-service:
     build:

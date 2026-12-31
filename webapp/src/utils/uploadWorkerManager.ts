@@ -23,7 +23,7 @@ export class UploadWorkerManager {
   private workerUrl: string | null = null;
   // Promise resolvers/rejecters for pending upload tasks
   private pendingTasks: Map<string, {
-    resolve: (value?: void) => void;
+    resolve: (success: boolean) => void;
     reject: (error: Error) => void;
     timeout: ReturnType<typeof setTimeout>;
   }> = new Map();
@@ -240,8 +240,8 @@ export class UploadWorkerManager {
         this.pendingTasks.delete(taskId);
         
         if (message.type === 'TASK_COMPLETE') {
-          // Resolve even if success=false, let caller handle the result
-          pendingTask.resolve();
+          // success=false も resolve し、成否を呼び出し元に返す
+          pendingTask.resolve(message.payload.success === true);
         } else {
           // Reject on error
           const errorMsg = message.payload.error || 'Upload failed';
@@ -287,7 +287,7 @@ export class UploadWorkerManager {
     storageProvider: string,
     apiBaseUrl: string,
     timeoutMs: number = 30 * 60 * 1000 // Default 30 minutes for large files
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -309,7 +309,7 @@ export class UploadWorkerManager {
     }
 
     // Create Promise for this task
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<boolean>((resolve, reject) => {
       // Set up timeout
       const timeout = setTimeout(() => {
         const pendingTask = this.pendingTasks.get(taskId);

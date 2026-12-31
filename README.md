@@ -48,8 +48,8 @@ This application uses Docker Compose for easy setup and execution.
     GRPC_SERVER_PORT=50051
     OCR_SERVICE_PORT=50052
     # Multiple OCR engine endpoints (for multi-engine support)
-    OCR_TESSERACT_ENDPOINT=http://ocr-tesseract-service:50052
-    OCR_EASYOCR_ENDPOINT=http://ocr-easyocr-service:50053
+    OCR_TESSERACT_ENDPOINT=ocr-tesseract-service:50052
+    # OCR_EASYOCR_ENDPOINT=ocr-easyocr-service:50053
     # Legacy single endpoint (for backward compatibility)
     # OCR_SERVICE_ENDPOINT=ocr-service:50052
     DB_PATH=/app/data/files.db
@@ -251,14 +251,14 @@ This application supports multiple OCR engines running in separate containers:
 2. **Queue Distribution**: The task is added to the storage provider's queue (SQS/Pub/Sub/Azure Queue)
 3. **Parallel Processing**: Both OCR engine containers dequeue tasks from the same queue
 4. **Result Storage**: Each engine saves its results to the SQLite database with `engine_name` to distinguish them
-5. **Result Retrieval**: The server's `MultiOCRClient` manages connections to all engine endpoints for result comparison
+5. **Manual OCR**: The server calls the engines listed in the `OCR_*_ENDPOINT` variables (`host:port`, without `http://`). Docker Compose sets only Tesseract.
 
 ### Environment Variables for OCR
 
 ```bash
 # Multiple OCR engine endpoints (recommended)
-OCR_TESSERACT_ENDPOINT=http://ocr-tesseract-service:50052
-OCR_EASYOCR_ENDPOINT=http://ocr-easyocr-service:50053
+OCR_TESSERACT_ENDPOINT=ocr-tesseract-service:50052
+# OCR_EASYOCR_ENDPOINT=ocr-easyocr-service:50053
 
 # Legacy single endpoint (backward compatibility)
 # OCR_SERVICE_ENDPOINT=ocr-service:50052
