@@ -4,17 +4,20 @@ This is a minimal gRPC sample application implemented in Go, demonstrating basic
 
 ## Project Structure
 
-- `proto/`: Contains the Protocol Buffer definition (`greeter.proto`) and the generated Go code with namespace `grpc-sample-minimal/proto/`.
+- `proto/`: Contains the Protocol Buffer definition (`greeter.proto`) and the generated Go code (`*.pb.go`, import path `grpc-sample-minimal/proto`).
 - `server/`: Implements the gRPC server with a layered architecture (domain, application, infrastructure) including authentication and logging interceptors.
   - `server/domain/`: Domain layer with storage service implementations (S3, GCS, Azure Blob Storage), queue services (Pub/Sub, SQS, Azure Queue), OCR services (Tesseract, EasyOCR), document converters, MultiOCRClient for managing multiple OCR endpoints, and SQLite database repository
   - `server/application/`: Application layer service orchestrating gRPC calls, file operations, and OCR task queuing
 - `server/ocr/`: Standalone OCR service that processes images and documents using multiple OCR engines (Tesseract, EasyOCR). It continuously dequeues OCR tasks from provider-specific queues and processes them asynchronously. Each OCR engine runs in a separate container.
 - `client/`: Implements the gRPC client with authentication and logging interceptors.
-- `webapp/`: Contains a React frontend application (TypeScript with React Bootstrap, API service layer, custom hooks, and component-based structure) and a Go backend that exposes HTTP API endpoints for gRPC calls.
+- `webapp/`: Contains a React frontend application (React 19 and TypeScript, built with Vite, with React Bootstrap, API service layer, custom hooks, and component-based structure) and a Go backend that exposes HTTP API endpoints for gRPC calls.
   - `webapp/src/components/`: React components including `AlertDialog` for modal dialogs and `OCRResults` for displaying OCR processing results
   - `webapp/src/hooks/`: Custom React hooks for file operations and OCR results
   - `webapp/src/services/`: API service layer for gRPC calls and OCR operations
   - `webapp/handlers/`: HTTP handlers for file operations and OCR endpoints
+- `openspec/`: Specs and change proposals.
+- `.claude/`, `.agents/`, `scripts/hooks/`: Instructions, skills and hooks for coding agents.
+- `.github/`: CI workflow and Dependabot settings.
 - `Dockerfile.server`: Dockerfile for building the gRPC server image.
 - `Dockerfile.client`: Dockerfile for building the gRPC client image.
 - `Dockerfile.webapp`: Dockerfile for building the web application image (React frontend + Go backend).
@@ -64,7 +67,7 @@ This application uses Docker Compose for easy setup and execution.
     AZURE_STORAGE_ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
     AZURE_STORAGE_CONTAINER_NAME=grpc-sample-container
     ```
-    *Note: The `AUTH_TOKEN` is used for gRPC authentication. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for Localstack S3 integration. `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_TESSERACT_ENDPOINT` and `OCR_EASYOCR_ENDPOINT` specify the gRPC endpoints for each OCR engine service (default ports: 50052 for Tesseract, 50053 for EasyOCR). `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
+    *Note: The `AUTH_TOKEN` is used for gRPC authentication and is required: the server and OCR services refuse to start when it is empty. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for Localstack S3 integration. `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_TESSERACT_ENDPOINT` and `OCR_EASYOCR_ENDPOINT` specify the gRPC endpoints for each OCR engine service (default ports: 50052 for Tesseract, 50053 for EasyOCR). `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
     
     **GCS and Pub/Sub Emulators:** Google Cloud Storage and Pub/Sub emulator configuration is handled automatically in `docker-compose.yml`. The `STORAGE_EMULATOR_HOST` and `PUBSUB_EMULATOR_HOST` are set to connect to the emulators running in Docker containers.
     
@@ -151,7 +154,7 @@ This application uses Docker Compose for easy setup and execution.
       - **AWS S3 (Localstack)**: Uses Localstack emulator
       - **Google Cloud Storage (fake-gcs)**: Uses fake-gcs-server emulator
       - **Azure Blob Storage (Azurite)**: Uses Azurite emulator
-    - Files are automatically categorized into namespaces (documents/media/others) based on file type
+    - Files are automatically categorized into namespaces (documents/images/media/others) based on file type
 
 6.  **Stop the Application:** To stop and remove the containers, press `Ctrl+C` in the terminal where `docker-compose up` is running (if running in foreground mode). For detached mode, or to clean up:
     ```bash
@@ -165,7 +168,7 @@ This application uses Docker Compose for easy setup and execution.
 
 ## Development
 
-Requires Go 1.27+, Node.js 24+, and the Tesseract / Leptonica development libraries (`protoc` only when you change `proto/greeter.proto`).
+Requires Go 1.27+, Node.js 24+ (CI and the Docker build use Node 26), and the Tesseract / Leptonica development libraries (`protoc` only when you change `proto/greeter.proto`).
 
 ```bash
 make setup        # download dependencies
@@ -177,6 +180,12 @@ make proto        # regenerate proto/*.pb.go
 For the frontend dev server, run `npm start` in `webapp/` (port 3000, `/api` is proxied to port 8080).
 
 Behavior changes are proposed with [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/` first. Agent instructions are in `CLAUDE.md`.
+
+## Known Limitations
+
+- Opening or reloading a route such as `/greet` directly returns 404; navigate from `/`.
+- `AUTH_TOKEN` is built into the frontend bundle, so anyone who can open the web UI can read it. Do not expose this sample publicly.
+- The `AUTH_TOKEN` is a shared secret sent without TLS.
 
 ## Storage Providers
 
@@ -300,10 +309,11 @@ For more details, see [doc/MULTI_ENGINE_OCR_PROGRESS.md](doc/MULTI_ENGINE_OCR_PR
   - Drag and drop file selection for easy file uploads
   - File preview modal for images, PDFs, and text files
   - Modal dialogs for user feedback and confirmations
-  - File list with namespace badges (documents/media/others)
+  - File list with namespace badges (documents/images/media/others)
   - Storage provider selection (S3/GCS/Azure)
   - OCR results page for viewing and managing OCR processing
 - **File Namespace Classification**: Files are automatically categorized into namespaces:
   - `documents/`: Document files (PDF, DOC, TXT, etc.)
-  - `media/`: Image and video files (JPG, PNG, MP4, etc.)
+  - `images/`: Image files (JPG, PNG, etc.)
+  - `media/`: Video and audio files (MP4, MP3, etc.)
   - `others/`: Other file types
