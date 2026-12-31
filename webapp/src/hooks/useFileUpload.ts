@@ -23,7 +23,6 @@ export const useFileUpload = (
     updateTask,
     queueState,
     getActiveTask,
-    getQueueStats,
     cancelTask: cancelQueueTask,
   } = useUploadQueue();
 
@@ -183,7 +182,7 @@ export const useFileUpload = (
       // Check if task was cancelled before starting
       const currentTask = queueState.tasks.find(t => t.id === task.id);
       if (currentTask?.status === 'cancelled') {
-        return;
+        return undefined;
       }
 
       updateTask(task.id, {
@@ -194,7 +193,7 @@ export const useFileUpload = (
 
       try {
         // uploadTask() now returns a Promise that resolves when upload completes
-        await workerManager.uploadTask(
+        return await workerManager.uploadTask(
           task.id,
           task.file,
           task.storageProvider,
@@ -219,12 +218,13 @@ export const useFileUpload = (
         if (errorMsg.includes('Worker is not available') || errorMsg.includes('Failed to initialize')) {
           console.warn(`Falling back to sync upload for task ${task.id}`);
           try {
-            await uploadTaskSynchronously(task);
+            return await uploadTaskSynchronously(task);
           } catch (syncError: any) {
             // Sync upload also failed, error already set above
             console.error(`Sync fallback also failed for task ${task.id}:`, syncError);
           }
         }
+        return false;
       }
     });
 
@@ -232,17 +232,23 @@ export const useFileUpload = (
     // Use Promise.allSettled to handle partial failures gracefully
     const results = await Promise.allSettled(uploadPromises);
 
-    // Check for any errors
-    const errors = results.filter(r => r.status === 'rejected');
-    if (errors.length > 0) {
-      console.warn(`${errors.length} upload task(s) had errors`);
-    }
+    // 今回のアップロードの戻り値で数える(queueState はこの時点では古い)
+    const outcomes = results
+      .map((r) => (r.status === 'fulfilled' ? r.value : false))
+      .filter((ok): ok is boolean => ok !== undefined);
+    const success = outcomes.filter(Boolean).length;
+    showFinalStatus(success, outcomes.length - success);
+  };
 
-    // Update final status after all tasks complete
-    // Give a small delay to allow message handlers to update task statuses
-    setTimeout(() => {
-      updateFinalStatus();
-    }, 100);
+  const showFinalStatus = (success: number, failed: number) => {
+    if (failed === 0) {
+      setUploadStatus(`All ${success} file(s) uploaded successfully.`);
+      setSelectedFiles([]);
+    } else if (success === 0) {
+      setUploadStatus(`All ${failed} file(s) failed to upload.`);
+    } else {
+      setUploadStatus(`${success} file(s) succeeded, ${failed} file(s) failed.`);
+    }
   };
 
   // Upload synchronously (original implementation)
@@ -263,15 +269,7 @@ export const useFileUpload = (
       await uploadTaskSynchronously(task, results);
     }
 
-    // Set final status
-    if (results.failed === 0) {
-      setUploadStatus(`All ${results.success} file(s) uploaded successfully.`);
-      setSelectedFiles([]);
-    } else if (results.success === 0) {
-      setUploadStatus(`All ${results.failed} file(s) failed to upload.`);
-    } else {
-      setUploadStatus(`${results.success} file(s) succeeded, ${results.failed} file(s) failed.`);
-    }
+    showFinalStatus(results.success, results.failed);
   };
 
   // Upload single task synchronously
@@ -319,6 +317,7 @@ export const useFileUpload = (
           completedAt: Date.now(),
         });
       }
+      return Boolean(isSuccess);
     } catch (error: any) {
       if (results) {
         results.failed++;
@@ -329,44 +328,7 @@ export const useFileUpload = (
         error: errorMsg,
         completedAt: Date.now(),
       });
-    }
-  };
-
-  // Update final status based on queue state
-  const updateFinalStatus = () => {
-    const stats = getQueueStats();
-    const successfulTasks = queueState.tasks.filter(t => t.status === 'success' && t.result);
-    
-    if (stats.error === 0 && stats.pending === 0 && stats.success > 0) {
-      // Calculate total bytes for successful uploads
-      let totalBytes = 0;
-      successfulTasks.forEach(task => {
-        if (task.result?.bytesWritten) {
-          const bytes = parseInt(task.result.bytesWritten, 10);
-          if (!isNaN(bytes)) {
-            totalBytes += bytes;
-          }
-        }
-      });
-      
-      // Format total bytes
-      let sizeText = '';
-      if (totalBytes > 0) {
-        if (totalBytes < 1024) {
-          sizeText = ` (${totalBytes} B)`;
-        } else if (totalBytes < 1024 * 1024) {
-          sizeText = ` (${(totalBytes / 1024).toFixed(2)} KB)`;
-        } else {
-          sizeText = ` (${(totalBytes / 1024 / 1024).toFixed(2)} MB)`;
-        }
-      }
-      
-      setUploadStatus(`All ${stats.success} file(s) uploaded successfully${sizeText}.`);
-      setSelectedFiles([]);
-    } else if (stats.success === 0 && stats.pending === 0) {
-      setUploadStatus(`All ${stats.error} file(s) failed to upload.`);
-    } else if (stats.pending === 0) {
-      setUploadStatus(`${stats.success} file(s) succeeded, ${stats.error} file(s) failed.`);
+      return false;
     }
   };
 

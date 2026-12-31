@@ -93,20 +93,15 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 	}
 
 	// Choose storage provider from metadata (default: s3)
-	storage := s.storageService
+	requested := ""
 	if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
 		if vals := md.Get("storage-provider"); len(vals) > 0 {
-			switch vals[0] {
-			case "gcs":
-				if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
-					storage = gcs
-				}
-			case "azure":
-				if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
-					storage = azure
-				}
-			}
+			requested = vals[0]
 		}
+	}
+	storage, err := s.storageFor(stream.Context(), requested)
+	if err != nil {
+		return err
 	}
 
 	// Validate that we have content before uploading
@@ -128,11 +123,9 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 	// Save file metadata to database
 	storagePath := domain.BuildStoragePath(filename)
 	namespace := domain.GetFileNamespace(filename)
-	provider := "s3"
-	if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
-		if vals := md.Get("storage-provider"); len(vals) > 0 {
-			provider = vals[0]
-		}
+	provider := requested
+	if provider == "" {
+		provider = "s3"
 	}
 
 	fileMetadata := &domain.FileMetadata{
@@ -181,17 +174,10 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 }
 
 func (s *ApplicationService) DownloadFile(req *proto.FileDownloadRequest, stream proto.Greeter_DownloadFileServer) error {
-	storage := s.storageService
 	provider := req.GetStorageProvider()
-	switch provider {
-	case "gcs":
-		if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
-			storage = gcs
-		}
-	case "azure":
-		if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
-			storage = azure
-		}
+	storage, err := s.storageFor(stream.Context(), provider)
+	if err != nil {
+		return err
 	}
 
 	reader, err := storage.DownloadFile(stream.Context(), req.GetFilename())
@@ -232,16 +218,9 @@ func (s *ApplicationService) ListFiles(ctx context.Context, req *proto.FileListR
 		log.Printf("Error listing files from database: %v, falling back to storage", err)
 
 		// Fallback to storage listing if DB fails
-		storage := s.storageService
-		switch provider {
-		case "gcs":
-			if gcs, err := domain.NewGCSStorageService(ctx); err == nil {
-				storage = gcs
-			}
-		case "azure":
-			if azure, err := domain.NewAzureStorageService(ctx); err == nil {
-				storage = azure
-			}
+		storage, err := s.storageFor(ctx, provider)
+		if err != nil {
+			return nil, err
 		}
 
 		storageFiles, err := storage.ListFiles(ctx)
@@ -418,17 +397,9 @@ func (s *ApplicationService) DeleteFile(ctx context.Context, req *proto.DeleteFi
 		provider = "s3"
 	}
 
-	// Select storage provider
-	storage := s.storageService
-	switch provider {
-	case "gcs":
-		if gcs, err := domain.NewGCSStorageService(ctx); err == nil {
-			storage = gcs
-		}
-	case "azure":
-		if azure, err := domain.NewAzureStorageService(ctx); err == nil {
-			storage = azure
-		}
+	storage, err := s.storageFor(ctx, provider)
+	if err != nil {
+		return nil, err
 	}
 
 	// Delete from storage
@@ -450,4 +421,27 @@ func (s *ApplicationService) DeleteFile(ctx context.Context, req *proto.DeleteFi
 		Success: true,
 		Message: fmt.Sprintf("File %s deleted successfully from %s", filename, provider),
 	}, nil
+}
+
+// storageFor は指定された保存先を返す。用意できないときに、別の保存先で代用しない。
+func (s *ApplicationService) storageFor(ctx context.Context, provider string) (domain.StorageService, error) {
+	var (
+		storage domain.StorageService
+		err     error
+	)
+	switch provider {
+	case "", "s3":
+		return s.storageService, nil
+	case "gcs":
+		storage, err = domain.NewGCSStorageService(ctx)
+	case "azure":
+		storage, err = domain.NewAzureStorageService(ctx)
+	default:
+		return nil, status.Errorf(codes.InvalidArgument, "unknown storage provider %q", provider)
+	}
+	if err != nil {
+		log.Printf("storage %s is not available: %v", provider, err)
+		return nil, status.Errorf(codes.FailedPrecondition, "storage provider %s is not available", provider)
+	}
+	return storage, nil
 }

@@ -7,6 +7,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -58,30 +60,25 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 	contentType := "application/octet-stream"
 	if preview {
 		// Determine content type for preview
-		if len(filename) > 4 {
-			ext := filename[len(filename)-4:]
-			switch ext {
-			case ".pdf":
-				contentType = "application/pdf"
-			case ".png":
-				contentType = "image/png"
-			case ".jpg", ".jpeg":
-				contentType = "image/jpeg"
-			case ".gif":
-				contentType = "image/gif"
-			case ".txt":
-				contentType = "text/plain"
-			case ".json":
-				contentType = "application/json"
-			case ".xml":
-				contentType = "application/xml"
-			case ".html":
-				contentType = "text/html"
-			}
+		// スクリプトを実行できる型(HTML、XML)は text/plain にする
+		switch strings.ToLower(filepath.Ext(filename)) {
+		case ".pdf":
+			contentType = "application/pdf"
+		case ".png":
+			contentType = "image/png"
+		case ".jpg", ".jpeg":
+			contentType = "image/jpeg"
+		case ".gif":
+			contentType = "image/gif"
+		case ".json":
+			contentType = "application/json"
+		case ".txt", ".xml", ".html":
+			contentType = "text/plain; charset=utf-8"
 		}
 	}
 
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	// Set Content-Disposition: inline for preview, attachment for download
 	if preview {
