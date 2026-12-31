@@ -8,11 +8,21 @@ updates:
   - package-ecosystem: npm
     directory: /webapp
     schedule: { interval: weekly }
+    ignore:
+      # 4 系は PostCSS 設定の移行が必要。移行するときに外す
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
     groups:
+      # react と react-dom は版を揃える。npm グループより先に書く
+      react: { patterns: [react, react-dom, "@types/react", "@types/react-dom"] }
       npm: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # EasyOCR の依存が新しい Python に対応するまで固定する
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
