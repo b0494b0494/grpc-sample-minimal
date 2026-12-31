@@ -17,8 +17,11 @@ gRPC のサンプルアプリ。Go と React (Vite)。
 - コミットと push は、頼まれたときだけ行う。
 
 ## サブエージェント
+メインが割り当てて判断し、サブエージェントは結果を返すだけ。順番と依頼の型は `.claude/skills/dev-loop/SKILL.md`。
+- `architect` — 実装前の設計確認(読み取り専用)
 - `code-reviewer` — 差分のレビュー(読み取り専用)
-- `security-auditor` — 認証、入力、秘密情報、依存の確認(読み取り専用)
+- `security-auditor` — 認証、入力、秘密情報、公開設定、依存の確認(読み取り専用)
+- `e2e-verifier` — 起動して操作を確認(ファイルは直さない)
 - `test-writer` — テストの追加
 
 ## フィードバックを残す
