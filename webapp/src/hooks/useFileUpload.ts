@@ -93,9 +93,8 @@ export const useFileUpload = (
 
   const getApiConfig = () => {
     const API_BASE_URL = 'http://localhost:8080';
-    const AUTH_TOKEN = import.meta.env.REACT_APP_AUTH_TOKEN || '';
     
-    return { API_BASE_URL, AUTH_TOKEN };
+    return { API_BASE_URL };
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,7 +125,7 @@ export const useFileUpload = (
     const tasks = createTasks(selectedFiles, storageProvider);
     addTasks(tasks);
 
-    const { API_BASE_URL, AUTH_TOKEN } = getApiConfig();
+    const { API_BASE_URL } = getApiConfig();
     const workerManager = workerManagerRef.current;
     
     // Try to use Worker if enabled, fall back to sync if Worker unavailable
@@ -139,7 +138,7 @@ export const useFileUpload = (
         
         if (workerManager.isAvailable()) {
           // Use Web Worker for background processing
-          await uploadWithWorker(tasks, workerManager, API_BASE_URL, AUTH_TOKEN);
+          await uploadWithWorker(tasks, workerManager, API_BASE_URL);
         } else {
           // Worker not available, fall back to sync
           console.warn('Worker is not available, using synchronous upload');
@@ -162,8 +161,7 @@ export const useFileUpload = (
   const uploadWithWorker = async (
     tasks: ReturnType<typeof createTasks>,
     workerManager: ReturnType<typeof getUploadWorkerManager>,
-    apiBaseUrl: string,
-    authToken: string
+    apiBaseUrl: string
   ) => {
     // Ensure Worker is initialized
     try {
@@ -200,8 +198,7 @@ export const useFileUpload = (
           task.id,
           task.file,
           task.storageProvider,
-          apiBaseUrl,
-          authToken
+          apiBaseUrl
         );
         
         // Check task status after upload completes (handled by message handlers)

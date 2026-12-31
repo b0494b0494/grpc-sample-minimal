@@ -85,7 +85,7 @@ export class UploadWorkerManager {
 
         switch (message.type) {
           case 'UPLOAD_TASK': {
-            const { taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl, authToken } = message.payload;
+            const { taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl } = message.payload;
             
             if (cancelledTasks.has(taskId)) {
               cancelledTasks.delete(taskId);
@@ -93,7 +93,7 @@ export class UploadWorkerManager {
             }
 
             try {
-              await uploadFile(taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl, authToken);
+              await uploadFile(taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl);
             } catch (error) {
               self.postMessage({
                 type: 'TASK_ERROR',
@@ -114,7 +114,7 @@ export class UploadWorkerManager {
         }
       });
 
-      async function uploadFile(taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl, authToken) {
+      async function uploadFile(taskId, fileData, fileName, fileSize, fileType, storageProvider, apiBaseUrl) {
         // Progress update (start)
         self.postMessage({
           type: 'PROGRESS_UPDATE',
@@ -141,9 +141,6 @@ export class UploadWorkerManager {
           const uploadUrl = 'http://localhost:8080/api/upload-file';
           const response = await fetch(uploadUrl, {
             method: 'POST',
-            headers: {
-              'Authorization': authToken,
-            },
             body: formData,
           });
 
@@ -289,7 +286,6 @@ export class UploadWorkerManager {
     file: File,
     storageProvider: string,
     apiBaseUrl: string,
-    authToken: string,
     timeoutMs: number = 30 * 60 * 1000 // Default 30 minutes for large files
   ): Promise<void> {
     if (!this.initialized) {
@@ -336,7 +332,6 @@ export class UploadWorkerManager {
           fileType: file.type,
           storageProvider,
           apiBaseUrl,
-          authToken,
         },
       };
 

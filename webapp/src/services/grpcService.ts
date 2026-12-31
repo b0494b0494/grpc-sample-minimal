@@ -2,11 +2,9 @@ import { GreetingResponse, ChatMessage, FileUploadStatus, FileListResponse, OCRR
 
 // Use environment variable if available, otherwise use empty string for proxy
 const API_BASE_URL = import.meta.env.REACT_APP_API_BASE_URL || '';
-const AUTH_TOKEN = import.meta.env.REACT_APP_AUTH_TOKEN || 'my-secret-token';
 
 const headers = {
   'Content-Type': 'application/json',
-  'Authorization': AUTH_TOKEN,
 };
 
 export const greetService = async (name: string): Promise<GreetingResponse> => {
@@ -76,9 +74,6 @@ export const uploadFileService = async (file: File, storageProvider: string): Pr
 
   const response = await fetch(`${API_BASE_URL}/api/upload-file`, {
     method: 'POST',
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
     body: formData,
   });
 
@@ -122,9 +117,6 @@ export const uploadFileService = async (file: File, storageProvider: string): Pr
 
 export const downloadFileService = async (filename: string, storageProvider: string): Promise<Response> => {
   const response = await fetch(`${API_BASE_URL}/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   return response;
 };
@@ -139,9 +131,6 @@ export const downloadFileAsBlob = async (
     `${API_BASE_URL}/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&preview=true`,
     {
       method: 'GET',
-      headers: {
-        'Authorization': AUTH_TOKEN,
-      },
     }
   );
 
@@ -154,9 +143,6 @@ export const downloadFileAsBlob = async (
 
 export const listFilesService = async (storageProvider: string): Promise<FileListResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/list-files?storageProvider=${encodeURIComponent(storageProvider)}`, {
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   if (!response.ok) {
     throw new Error(`Failed to list files: ${response.statusText}`);
@@ -172,9 +158,6 @@ export interface DeleteFileResponse {
 export const deleteFileService = async (filename: string, storageProvider: string): Promise<DeleteFileResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/delete-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
     method: 'DELETE',
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   if (!response.ok) {
     throw new Error(`Failed to delete file: ${response.statusText}`);
@@ -197,9 +180,6 @@ export const processOCRService = async (filename: string, storageProvider: strin
 
 export const getOCRResultService = async (filename: string, storageProvider: string, engineName: string = 'tesseract'): Promise<OCRResultResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/get-ocr-result?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&engineName=${encodeURIComponent(engineName)}`, {
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   if (!response.ok) {
     throw new Error(`Failed to get OCR result: ${response.statusText}`);
@@ -209,9 +189,6 @@ export const getOCRResultService = async (filename: string, storageProvider: str
 
 export const listOCRResultsService = async (storageProvider: string): Promise<OCRListResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/list-ocr-results?storageProvider=${encodeURIComponent(storageProvider)}`, {
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   if (!response.ok) {
     throw new Error(`Failed to list OCR results: ${response.statusText}`);
@@ -221,9 +198,6 @@ export const listOCRResultsService = async (storageProvider: string): Promise<OC
 
 export const compareOCRResultsService = async (filename: string, storageProvider: string): Promise<OCRComparisonResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/compare-ocr-results?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
-    headers: {
-      'Authorization': AUTH_TOKEN,
-    },
   });
   if (!response.ok) {
     throw new Error(`Failed to compare OCR results: ${response.statusText}`);
