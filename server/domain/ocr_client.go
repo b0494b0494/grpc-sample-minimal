@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"context"
 	"fmt"
 	"io"
@@ -114,7 +115,7 @@ func (c *ocrClientAdapter) GetOCRResult(ctx context.Context, filename string, st
 	
 	var errObj error
 	if resp.ErrorMessage != "" {
-		errObj = fmt.Errorf(resp.ErrorMessage)
+		errObj = errors.New(resp.ErrorMessage)
 	}
 	
 	return &OCRResult{

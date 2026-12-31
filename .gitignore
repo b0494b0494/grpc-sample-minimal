@@ -27,3 +27,4 @@ webapp/node_modules/
 # Go generated files (optional, often kept in VCS for convenience)
 # proto/*.pb.go
 # proto/*_grpc.pb.go
+.tools/

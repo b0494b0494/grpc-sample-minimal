@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"context"
 	"database/sql"
 	"fmt"
@@ -448,7 +449,7 @@ func (r *sqliteOCRResultRepository) GetOCRResult(ctx context.Context, filename s
 	}
 	
 	if errorMsg.Valid {
-		result.Error = fmt.Errorf(errorMsg.String)
+		result.Error = errors.New(errorMsg.String)
 	}
 	if processedAt.Valid {
 		result.ProcessedAt = processedAt.Time
@@ -518,7 +519,7 @@ func (r *sqliteOCRResultRepository) ListOCRResults(ctx context.Context, provider
 		}
 		
 		if errorMsg.Valid {
-			result.Error = fmt.Errorf(errorMsg.String)
+			result.Error = errors.New(errorMsg.String)
 		}
 		if processedAt.Valid {
 			result.ProcessedAt = processedAt.Time
@@ -568,7 +569,7 @@ func (r *sqliteOCRResultRepository) GetOCRComparison(ctx context.Context, filena
 		}
 		
 		if errorMsg.Valid {
-			result.Error = fmt.Errorf(errorMsg.String)
+			result.Error = errors.New(errorMsg.String)
 		}
 		if processedAt.Valid {
 			result.ProcessedAt = processedAt.Time
