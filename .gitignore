@@ -32,3 +32,4 @@ webapp/node_modules/
 # agent local files
 .claude/settings.local.json
 .claude/.cc-writes
+webapp/test-results/
