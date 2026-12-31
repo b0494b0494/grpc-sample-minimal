@@ -13,9 +13,8 @@ import (
 	pb "grpc-sample-minimal/proto"
 )
 
-const (
-	grpcAddress = "server:50051"
-)
+// grpcAddress はテストで差し替えられるように変数にしている。
+var grpcAddress = "server:50051"
 
 var (
 	authToken = os.Getenv("AUTH_TOKEN")

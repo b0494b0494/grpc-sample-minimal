@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"net/http"
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -13,27 +17,24 @@ const (
 	webPort = ":8080"
 )
 
-func main() {
-	fs := http.FileServer(http.Dir("webapp/build"))
-	http.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ext := strings.ToLower(filepath.Ext(r.URL.Path))
-		switch ext {
-		case ".html":
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		case ".js":
-			w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
-		case ".css":
-			w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		case ".json":
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		case ".txt", ".svg":
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		case "":
-			// SPA routes without extension
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+// spaHandler はビルド済みのフロントエンドを配信する。
+// /greet のような画面のパスはファイルがないので、index.html を返す。
+func spaHandler(dir string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		clean := path.Clean("/" + r.URL.Path)
+		if filepath.Ext(clean) == "" && !strings.HasPrefix(clean, "/api/") {
+			if _, err := os.Stat(filepath.Join(dir, clean)); errors.Is(err, fs.ErrNotExist) {
+				http.ServeFile(w, r, filepath.Join(dir, "index.html"))
+				return
+			}
 		}
-		fs.ServeHTTP(w, r)
-	}))
+		files.ServeHTTP(w, r)
+	})
+}
+
+func main() {
+	http.Handle("/", spaHandler("webapp/build"))
 
 	http.HandleFunc("/api/greet", handlers.GreetHandler)
 	http.HandleFunc("/api/stream-counter", handlers.StreamCounterHandler)

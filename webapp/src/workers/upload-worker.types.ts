@@ -15,7 +15,6 @@ export interface UploadTaskMessage extends WorkerMessage {
     fileType: string;
     storageProvider: string;
     apiBaseUrl: string;
-    authToken: string;
   };
 }
 

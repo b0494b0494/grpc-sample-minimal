@@ -4,11 +4,9 @@ WORKDIR /app/webapp
 
 # Accept build arguments for environment variables
 ARG REACT_APP_API_BASE_URL
-ARG REACT_APP_AUTH_TOKEN
 
 # Set environment variables for build
 ENV REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL}
-ENV REACT_APP_AUTH_TOKEN=${REACT_APP_AUTH_TOKEN}
 
 COPY webapp/package.json webapp/package-lock.json ./
 RUN npm ci --ignore-scripts

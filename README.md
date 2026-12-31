@@ -183,9 +183,8 @@ Behavior changes are proposed with [OpenSpec](https://github.com/Fission-AI/Open
 
 ## Known Limitations
 
-- Opening or reloading a route such as `/greet` directly returns 404; navigate from `/`.
-- `AUTH_TOKEN` is built into the frontend bundle, so anyone who can open the web UI can read it. Do not expose this sample publicly.
-- The `AUTH_TOKEN` is a shared secret sent without TLS.
+- The web app's HTTP API has no authentication of its own: anyone who can reach port 8080 can use it. Do not expose this sample publicly.
+- gRPC calls use `AUTH_TOKEN` as a shared secret, sent without TLS.
 
 ## Storage Providers
 
