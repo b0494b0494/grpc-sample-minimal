@@ -342,6 +342,15 @@ func requireAuthToken(token string) error {
 	return nil
 }
 
+// listenAddress は、環境変数のポート番号から待ち受けアドレスを作る。
+// defaultPort は ":" を含むので、そのまま使う。
+func listenAddress(port string) string {
+	if port == "" {
+		return defaultPort
+	}
+	return ":" + port
+}
+
 func main() {
 	if err := requireAuthToken(authToken); err != nil {
 		log.Fatal(err)
@@ -366,11 +375,7 @@ func main() {
 		}
 	}()
 
-	port := os.Getenv("OCR_SERVICE_PORT")
-	if port == "" {
-		port = defaultPort
-	}
-	port = ":" + port
+	port := listenAddress(os.Getenv("OCR_SERVICE_PORT"))
 
 	lis, err := net.Listen("tcp", port)
 	if err != nil {
