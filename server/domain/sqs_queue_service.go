@@ -17,11 +17,11 @@ import (
 )
 
 var (
-	sqsQueueURL     string
-	sqsQueueUROnce  sync.Once
-	sqsClient       *sqs.Client
-	sqsClientOnce   sync.Once
-	sqsQueueName    = "ocr-tasks-queue"
+	sqsQueueURL    string
+	sqsQueueUROnce sync.Once
+	sqsClient      *sqs.Client
+	sqsClientOnce  sync.Once
+	sqsQueueName   = "ocr-tasks-queue"
 )
 
 // sqsQueueService ?AWS SQS????????????
@@ -121,7 +121,7 @@ func (q *sqsQueueService) getQueueURL(ctx context.Context) (string, error) {
 		createOutput, createErr := client.CreateQueue(ctx, &sqs.CreateQueueInput{
 			QueueName: aws.String(sqsQueueName),
 			Attributes: map[string]string{
-				"VisibilityTimeout":     "30",
+				"VisibilityTimeout":      "30",
 				"MessageRetentionPeriod": "345600", // 4?
 			},
 		})

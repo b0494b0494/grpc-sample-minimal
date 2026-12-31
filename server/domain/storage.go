@@ -21,20 +21,20 @@ type StorageService interface {
 // Returns: "documents/", "images/", "media/", or "others/"
 func GetFileNamespace(filename string) string {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(filename), "."))
-	
+
 	// Document file extensions
 	documentExts := map[string]bool{
 		"pdf": true, "doc": true, "docx": true, "txt": true, "md": true,
 		"xls": true, "xlsx": true, "ppt": true, "pptx": true, "csv": true,
 		"rtf": true, "odt": true, "ods": true, "odp": true,
 	}
-	
+
 	// Image file extensions (static images for OCR)
 	imageExts := map[string]bool{
 		"jpg": true, "jpeg": true, "png": true, "gif": true, "webp": true,
 		"bmp": true, "svg": true, "ico": true,
 	}
-	
+
 	// Media file extensions (videos and audio only, images are separated)
 	mediaExts := map[string]bool{
 		// Videos
@@ -44,7 +44,7 @@ func GetFileNamespace(filename string) string {
 		"mp3": true, "wav": true, "flac": true, "aac": true, "ogg": true,
 		"m4a": true, "wma": true,
 	}
-	
+
 	if documentExts[ext] {
 		return "documents/"
 	}

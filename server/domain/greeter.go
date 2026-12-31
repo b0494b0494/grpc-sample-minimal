@@ -90,10 +90,10 @@ func (s *greeterService) UploadFile(stream pb.Greeter_UploadFileServer) error {
 	}
 
 	return stream.SendAndClose(&pb.FileUploadStatus{
-		Filename:    filename,
+		Filename:     filename,
 		BytesWritten: bytesWritten,
-		Success:     true,
-		Message:     "File uploaded successfully",
+		Success:      true,
+		Message:      "File uploaded successfully",
 	})
 }
 

@@ -70,12 +70,12 @@ func (e *tesseractEngine) ProcessImage(ctx context.Context, img image.Image) (st
 	// gosseract?OCR??
 	client := gosseract.NewClient()
 	defer client.Close()
-	
+
 	// ????
 	if err := client.SetLanguage(e.language); err != nil {
 		return "", 0.0, fmt.Errorf("failed to set language: %w", err)
 	}
-	
+
 	// ?????????????gosseract?????????????
 	tempFile, err := saveImageToTempFile(img)
 	if err != nil {
@@ -85,18 +85,18 @@ func (e *tesseractEngine) ProcessImage(ctx context.Context, img image.Image) (st
 		tempFile.Close()
 		os.Remove(tempFile.Name())
 	}()
-	
+
 	// OCR??
 	client.SetImage(tempFile.Name())
 	text, err := client.Text()
 	if err != nil {
 		return "", 0.0, fmt.Errorf("failed to extract text: %w", err)
 	}
-	
+
 	// ?????????gosseract v2??MeanConfidence?????????????0.0????
 	// TODO: HOCR?????????????????
 	confidence := 0.0
-	
+
 	return text, confidence, nil
 }
 
@@ -106,24 +106,24 @@ func saveImageToTempFile(img image.Image) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// PNG?????
 	if err := png.Encode(tempFile, img); err != nil {
 		tempFile.Close()
 		os.Remove(tempFile.Name())
 		return nil, err
 	}
-	
+
 	// ??????????gosseract?????????
 	tempFile.Close()
-	
+
 	// ??????????
 	readFile, err := os.Open(tempFile.Name())
 	if err != nil {
 		os.Remove(tempFile.Name())
 		return nil, err
 	}
-	
+
 	return readFile, nil
 }
 
@@ -199,9 +199,9 @@ func (e *tesseractEngine) processImageFile(ctx context.Context, filename string,
 		result.Error = fmt.Errorf("failed to decode image: %w", err)
 		return result, result.Error
 	}
-	
+
 	log.Printf("Decoded image format: %s", format)
-	
+
 	// OCR??
 	text, confidence, err := e.ProcessImage(ctx, img)
 	if err != nil {
@@ -209,7 +209,7 @@ func (e *tesseractEngine) processImageFile(ctx context.Context, filename string,
 		result.Error = fmt.Errorf("OCR processing failed: %w", err)
 		return result, result.Error
 	}
-	
+
 	// ?????
 	result.ExtractedText = text
 	result.Confidence = confidence
@@ -221,7 +221,7 @@ func (e *tesseractEngine) processImageFile(ctx context.Context, filename string,
 			Confidence: confidence,
 		},
 	}
-	
+
 	return result, nil
 }
 

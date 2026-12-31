@@ -17,7 +17,7 @@ import (
 const (
 	address     = "server:50051"
 	defaultName = "world"
-	authToken = "my-secret-token"
+	authToken   = "my-secret-token"
 )
 
 // loggingClientInterceptor is a unary interceptor that logs RPC calls.

@@ -12,7 +12,7 @@ import (
 type QueueService interface {
 	// EnqueueOCRTask OCR??????????
 	EnqueueOCRTask(ctx context.Context, filename string, storageProvider string) error
-	
+
 	// DequeueOCRTask ?????OCR????????
 	DequeueOCRTask(ctx context.Context) (*OCRTask, error)
 }
@@ -35,12 +35,12 @@ var (
 func NewQueueService(storageProvider string) (QueueService, error) {
 	queueServiceMutex.Lock()
 	defer queueServiceMutex.Unlock()
-	
+
 	// ??????????????
 	if instance, exists := queueServiceInstances[storageProvider]; exists {
 		return instance, nil
 	}
-	
+
 	// ???????????????????????????
 	var instance QueueService
 	switch storageProvider {
@@ -57,7 +57,7 @@ func NewQueueService(storageProvider string) (QueueService, error) {
 		// ?????: in-memory???????
 		instance = NewCommonQueueService()
 	}
-	
+
 	// ?????????
 	queueServiceInstances[storageProvider] = instance
 	return instance, nil
@@ -81,7 +81,7 @@ func (q *commonQueueService) EnqueueOCRTask(ctx context.Context, filename string
 		Filename:        filename,
 		StorageProvider: storageProvider,
 	}
-	
+
 	select {
 	case q.tasks <- task:
 		return nil

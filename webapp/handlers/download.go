@@ -14,7 +14,7 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 	filename := r.URL.Query().Get("filename")
 	provider := r.URL.Query().Get("storageProvider")
 	preview := r.URL.Query().Get("preview") == "true" // Check if this is a preview request
-	
+
 	if filename == "" {
 		WriteJSONError(w, "Filename is required", http.StatusBadRequest)
 		return
@@ -63,9 +63,9 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	
+
 	w.Header().Set("Content-Type", contentType)
-	
+
 	// Set Content-Disposition: inline for preview, attachment for download
 	if preview {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=\"%s\"", filename))

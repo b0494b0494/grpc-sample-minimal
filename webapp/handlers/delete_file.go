@@ -38,7 +38,7 @@ func DeleteFileHandler(w http.ResponseWriter, r *http.Request) {
 	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", GetAuthToken())
 
 	req := &pb.DeleteFileRequest{
-		Filename:       filename,
+		Filename:        filename,
 		StorageProvider: provider,
 	}
 

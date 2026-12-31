@@ -1,30 +1,30 @@
 package application
 
 import (
-    "bytes"
-    "context"
-    "fmt"
-    "io"
-    "log"
-    "strings"
-    "time"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"strings"
+	"time"
 
-    "google.golang.org/grpc/metadata"
-    "grpc-sample-minimal/proto"
-    "grpc-sample-minimal/server/domain"
+	"google.golang.org/grpc/metadata"
+	"grpc-sample-minimal/proto"
+	"grpc-sample-minimal/server/domain"
 )
 
 type ApplicationService struct {
 	greeterService domain.GreeterService
 	storageService domain.StorageService
 	fileRepo       domain.FileMetadataRepository
-	ocrClient      domain.OCRClient // OCR??????????????????????
+	ocrClient      domain.OCRClient           // OCR??????????????????????
 	ocrResultRepo  domain.OCRResultRepository // OCR?????
 }
 
 func NewApplicationService(
-	greeterService domain.GreeterService, 
-	storageService domain.StorageService, 
+	greeterService domain.GreeterService,
+	storageService domain.StorageService,
 	fileRepo domain.FileMetadataRepository,
 	ocrClient domain.OCRClient,
 	ocrResultRepo domain.OCRResultRepository,
@@ -70,13 +70,13 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 			return err
 		}
 		chunkCount++
-		
+
 		// Get filename from any chunk that has it (not just the first)
 		if chunk.GetFilename() != "" && filename == "" {
 			filename = chunk.GetFilename()
 			log.Printf("Received filename in chunk %d: %s", chunkCount, filename)
 		}
-		
+
 		bytesWritten += int64(len(chunk.GetContent()))
 		fileContent.Write(chunk.GetContent())
 	}
@@ -89,34 +89,34 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 		return fmt.Errorf("filename is required but was not provided")
 	}
 
-    // Choose storage provider from metadata (default: s3)
-    storage := s.storageService
-    if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
-        if vals := md.Get("storage-provider"); len(vals) > 0 {
-            switch vals[0] {
-            case "gcs":
-                if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
-                    storage = gcs
-                }
-            case "azure":
-                if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
-                    storage = azure
-                }
-            }
-        }
-    }
+	// Choose storage provider from metadata (default: s3)
+	storage := s.storageService
+	if md, ok := metadata.FromIncomingContext(stream.Context()); ok {
+		if vals := md.Get("storage-provider"); len(vals) > 0 {
+			switch vals[0] {
+			case "gcs":
+				if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
+					storage = gcs
+				}
+			case "azure":
+				if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
+					storage = azure
+				}
+			}
+		}
+	}
 
-    // Validate that we have content before uploading
-    if bytesWritten == 0 {
-    	return fmt.Errorf("file content is empty")
-    }
+	// Validate that we have content before uploading
+	if bytesWritten == 0 {
+		return fmt.Errorf("file content is empty")
+	}
 
-    status, err := storage.UploadFile(stream.Context(), filename, &fileContent)
+	status, err := storage.UploadFile(stream.Context(), filename, &fileContent)
 	if err != nil {
 		return err
 	}
 	status.BytesWritten = bytesWritten
-	
+
 	// Ensure status has the correct filename
 	if status.Filename == "" {
 		status.Filename = filename
@@ -131,7 +131,7 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 			provider = vals[0]
 		}
 	}
-	
+
 	fileMetadata := &domain.FileMetadata{
 		Filename:        filename,
 		Namespace:       strings.TrimSuffix(namespace, "/"),
@@ -140,10 +140,10 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 		StoragePath:     storagePath,
 		UploadedAt:      time.Now(),
 	}
-	
-	log.Printf("Saving file metadata: filename=%s, namespace=%s, size=%d, provider=%s", 
+
+	log.Printf("Saving file metadata: filename=%s, namespace=%s, size=%d, provider=%s",
 		fileMetadata.Filename, fileMetadata.Namespace, fileMetadata.Size, fileMetadata.StorageProvider)
-	
+
 	if err := s.fileRepo.Create(stream.Context(), fileMetadata); err != nil {
 		log.Printf("Warning: Failed to save file metadata to database: %v", err)
 		// Continue even if DB save fails
@@ -178,20 +178,20 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 }
 
 func (s *ApplicationService) DownloadFile(req *proto.FileDownloadRequest, stream proto.Greeter_DownloadFileServer) error {
-    storage := s.storageService
-    provider := req.GetStorageProvider()
-    switch provider {
-    case "gcs":
-        if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
-            storage = gcs
-        }
-    case "azure":
-        if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
-            storage = azure
-        }
-    }
+	storage := s.storageService
+	provider := req.GetStorageProvider()
+	switch provider {
+	case "gcs":
+		if gcs, err := domain.NewGCSStorageService(stream.Context()); err == nil {
+			storage = gcs
+		}
+	case "azure":
+		if azure, err := domain.NewAzureStorageService(stream.Context()); err == nil {
+			storage = azure
+		}
+	}
 
-    reader, err := storage.DownloadFile(stream.Context(), req.GetFilename())
+	reader, err := storage.DownloadFile(stream.Context(), req.GetFilename())
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func (s *ApplicationService) ListFiles(ctx context.Context, req *proto.FileListR
 	files, err := s.fileRepo.ListByProvider(ctx, provider)
 	if err != nil {
 		log.Printf("Error listing files from database: %v, falling back to storage", err)
-		
+
 		// Fallback to storage listing if DB fails
 		storage := s.storageService
 		switch provider {
@@ -237,14 +237,14 @@ func (s *ApplicationService) ListFiles(ctx context.Context, req *proto.FileListR
 				storage = azure
 			}
 		}
-		
+
 		storageFiles, err := storage.ListFiles(ctx)
 		if err != nil {
 			return nil, err
 		}
 		files = storageFiles
 	}
-	
+
 	return &proto.FileListResponse{
 		Files: files,
 	}, nil
@@ -255,11 +255,11 @@ func (s *ApplicationService) ProcessOCR(ctx context.Context, req *proto.OCRReque
 	if s.ocrClient == nil {
 		return nil, fmt.Errorf("OCR client is not available")
 	}
-	
+
 	// ???????????????????OCR???????????????
 	// ??: ????????OCR?????????????????????????
 	// ????OCR?????????????????
-	
+
 	// OCR??????????????????????
 	// ?????????????OCR??????????????
 	_, err := s.ocrClient.ProcessDocument(ctx, req.Filename, nil, req.StorageProvider)
@@ -270,10 +270,10 @@ func (s *ApplicationService) ProcessOCR(ctx context.Context, req *proto.OCRReque
 			Message: fmt.Sprintf("Failed to start OCR processing: %v", err),
 		}, nil // ?????????????????????
 	}
-	
+
 	// taskID????????OCR????????????????????
 	taskID := req.Filename + "_" + req.StorageProvider + "_" + fmt.Sprintf("%d", time.Now().Unix())
-	
+
 	return &proto.OCRResponse{
 		TaskId:  taskID,
 		Success: true,
@@ -286,26 +286,26 @@ func (s *ApplicationService) GetOCRResult(ctx context.Context, req *proto.OCRRes
 	if s.ocrResultRepo == nil {
 		return nil, fmt.Errorf("OCR client is not available")
 	}
-	
+
 	engineName := req.EngineName
 	if engineName == "" {
 		engineName = "tesseract" // ?????
 	}
-	
+
 	result, err := s.ocrResultRepo.GetOCRResult(ctx, req.Filename, req.StorageProvider, engineName)
 	// ?????????????OCR??????????????????
 	if err != nil {
 		return nil, fmt.Errorf("failed to get OCR result from repository: %w", err)
 	}
-	
+
 	if result == nil {
 		return &proto.OCRResultResponse{
-			Filename:  req.Filename,
+			Filename:   req.Filename,
 			EngineName: engineName,
-			Status:    "not_found",
+			Status:     "not_found",
 		}, nil
 	}
-	
+
 	// OCRPage???
 	pages := make([]*proto.OCRPage, len(result.Pages))
 	for i, page := range result.Pages {
@@ -315,21 +315,21 @@ func (s *ApplicationService) GetOCRResult(ctx context.Context, req *proto.OCRRes
 			Confidence: page.Confidence,
 		}
 	}
-	
+
 	errorMsg := ""
 	if result.Error != nil {
 		errorMsg = result.Error.Error()
 	}
-	
+
 	return &proto.OCRResultResponse{
-		Filename:     result.Filename,
-		EngineName:   result.EngineName,
+		Filename:      result.Filename,
+		EngineName:    result.EngineName,
 		ExtractedText: result.ExtractedText,
-		Pages:        pages,
-		Status:       result.Status,
-		ErrorMessage: errorMsg,
-		Confidence:   result.Confidence,
-		ProcessedAt:  result.ProcessedAt.Unix(),
+		Pages:         pages,
+		Status:        result.Status,
+		ErrorMessage:  errorMsg,
+		Confidence:    result.Confidence,
+		ProcessedAt:   result.ProcessedAt.Unix(),
 	}, nil
 }
 
@@ -338,12 +338,12 @@ func (s *ApplicationService) ListOCRResults(ctx context.Context, req *proto.OCRL
 	if s.ocrResultRepo == nil {
 		return nil, fmt.Errorf("OCR result repository is not available")
 	}
-	
+
 	results, err := s.ocrResultRepo.ListOCRResults(ctx, req.StorageProvider)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list OCR results: %w", err)
 	}
-	
+
 	summaries := make([]*proto.OCRResultSummary, len(results))
 	for i, result := range results {
 		summaries[i] = &proto.OCRResultSummary{
@@ -353,7 +353,7 @@ func (s *ApplicationService) ListOCRResults(ctx context.Context, req *proto.OCRL
 			ProcessedAt: result.ProcessedAt.Unix(),
 		}
 	}
-	
+
 	return &proto.OCRListResponse{
 		Results: summaries,
 	}, nil
@@ -364,12 +364,12 @@ func (s *ApplicationService) CompareOCRResults(ctx context.Context, req *proto.O
 	if s.ocrResultRepo == nil {
 		return nil, fmt.Errorf("OCR result repository is not available")
 	}
-	
+
 	results, err := s.ocrResultRepo.GetOCRComparison(ctx, req.Filename, req.StorageProvider)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get OCR comparison: %w", err)
 	}
-	
+
 	pbResults := make([]*proto.OCRResultResponse, len(results))
 	for i, result := range results {
 		pages := make([]*proto.OCRPage, len(result.Pages))
@@ -380,28 +380,28 @@ func (s *ApplicationService) CompareOCRResults(ctx context.Context, req *proto.O
 				Confidence: page.Confidence,
 			}
 		}
-		
+
 		errorMsg := ""
 		if result.Error != nil {
 			errorMsg = result.Error.Error()
 		}
-		
+
 		pbResults[i] = &proto.OCRResultResponse{
-			Filename:     result.Filename,
-			EngineName:   result.EngineName,
+			Filename:      result.Filename,
+			EngineName:    result.EngineName,
 			ExtractedText: result.ExtractedText,
-			Pages:        pages,
-			Status:       result.Status,
-			ErrorMessage: errorMsg,
-			Confidence:   result.Confidence,
-			ProcessedAt:  result.ProcessedAt.Unix(),
+			Pages:         pages,
+			Status:        result.Status,
+			ErrorMessage:  errorMsg,
+			Confidence:    result.Confidence,
+			ProcessedAt:   result.ProcessedAt.Unix(),
 		}
 	}
-	
+
 	return &proto.OCRComparisonResponse{
-		Filename:      req.Filename,
+		Filename:        req.Filename,
 		StorageProvider: req.StorageProvider,
-		Results:       pbResults,
+		Results:         pbResults,
 	}, nil
 }
 

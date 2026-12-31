@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net"
 	"os"
@@ -24,7 +25,7 @@ var (
 )
 
 // server is used to implement proto.GreeterServer.
-type server struct{
+type server struct {
 	pb.UnimplementedGreeterServer
 	appService *application.ApplicationService
 }
@@ -125,13 +126,24 @@ func (s *server) CompareOCRResults(ctx context.Context, req *pb.OCRComparisonReq
 	return s.appService.CompareOCRResults(ctx, req)
 }
 
+// requireAuthToken は、空のトークンで認証が通らないように起動前に確認する。
+func requireAuthToken(token string) error {
+	if token == "" {
+		return errors.New("AUTH_TOKEN is not set")
+	}
+	return nil
+}
+
 func main() {
+	if err := requireAuthToken(authToken); err != nil {
+		log.Fatal(err)
+	}
 	domainService := domain.NewGreeterService()
 	storageService, err := domain.NewS3StorageService()
 	if err != nil {
 		log.Fatalf("failed to create S3 storage service: %v", err)
 	}
-	
+
 	// Initialize file metadata repository (SQLite)
 	fileRepo, err := domain.NewFileMetadataRepository(context.Background())
 	if err != nil {
@@ -144,16 +156,16 @@ func main() {
 			}
 		}
 	}()
-	
+
 	// OCR?????????????????gRPC????????
 	// ??OCR?????????: MultiOCRClient???
 	var ocrClient domain.OCRClient
 	var multiOCRClient *domain.MultiOCRClient
-	
+
 	// ????????????????????MultiOCRClient???
 	tesseractEndpoint := os.Getenv("OCR_TESSERACT_ENDPOINT")
 	easyOCREndpoint := os.Getenv("OCR_EASYOCR_ENDPOINT")
-	
+
 	if tesseractEndpoint != "" || easyOCREndpoint != "" {
 		// ????????
 		multi, err := domain.NewMultiOCRClient(authToken)
@@ -181,7 +193,7 @@ func main() {
 		if ocrEndpoint == "" {
 			ocrEndpoint = "ocr-service:50052" // ?????
 		}
-		
+
 		client, err := domain.NewOCRClient(ocrEndpoint, authToken)
 		if err != nil {
 			log.Printf("Warning: Failed to create OCR client: %v (OCR features will be unavailable)", err)
@@ -189,7 +201,7 @@ func main() {
 			ocrClient = client
 		}
 	}
-	
+
 	// OCR??????????????DB????
 	ocrResultRepo, err := domain.NewOCRResultRepository(context.Background())
 	if err != nil {
@@ -204,10 +216,10 @@ func main() {
 			}
 		}
 	}()
-	
+
 	appService := application.NewApplicationService(
-		domainService, 
-		storageService, 
+		domainService,
+		storageService,
 		fileRepo,
 		ocrClient,
 		ocrResultRepo,

@@ -13,28 +13,28 @@ import (
 )
 
 var (
-	pubsubClient         *pubsub.Client
-	pubsubClientOnce     sync.Once
-	pubsubClientInitErr  error // ?????????
-	pubsubTopicName      = "ocr-tasks"
+	pubsubClient           *pubsub.Client
+	pubsubClientOnce       sync.Once
+	pubsubClientInitErr    error // ?????????
+	pubsubTopicName        = "ocr-tasks"
 	pubsubSubscriptionName = "ocr-tasks-subscription"
-	pubsubProjectID      = "dev-project"
+	pubsubProjectID        = "dev-project"
 )
 
 // pubsubQueueService ?GCP Pub/Sub????????????
 type pubsubQueueService struct {
-	client       *pubsub.Client
-	topic        *pubsub.Topic
-	sub          *pubsub.Subscription
-	projectID    string
-	topicName    string
-	subName      string
-	fallback     QueueService
-	taskChan     chan *OCRTask // ??????????????
-	receiveMutex sync.Mutex    // Receive???????
-	receiveStarted bool        // Receive???????
-	receiveCtx   context.Context    // Receive?????context
-	receiveCancel context.CancelFunc // Receive?????cancel function
+	client         *pubsub.Client
+	topic          *pubsub.Topic
+	sub            *pubsub.Subscription
+	projectID      string
+	topicName      string
+	subName        string
+	fallback       QueueService
+	taskChan       chan *OCRTask      // ??????????????
+	receiveMutex   sync.Mutex         // Receive???????
+	receiveStarted bool               // Receive???????
+	receiveCtx     context.Context    // Receive?????context
+	receiveCancel  context.CancelFunc // Receive?????cancel function
 }
 
 // NewGCPPubSubService ?GCP Pub/Sub???????????????
@@ -47,9 +47,9 @@ func NewGCPPubSubService() QueueService {
 	return &pubsubQueueService{
 		projectID: projectID,
 		topicName: pubsubTopicName,
-		subName:  pubsubSubscriptionName,
-		fallback: NewCommonQueueService(),
-		taskChan: make(chan *OCRTask, 10), // ??????????
+		subName:   pubsubSubscriptionName,
+		fallback:  NewCommonQueueService(),
+		taskChan:  make(chan *OCRTask, 10), // ??????????
 	}
 }
 
@@ -57,7 +57,7 @@ func NewGCPPubSubService() QueueService {
 func (q *pubsubQueueService) getPubsubClient(ctx context.Context) (*pubsub.Client, error) {
 	pubsubClientOnce.Do(func() {
 		emulatorHost := os.Getenv("PUBSUB_EMULATOR_HOST")
-		
+
 		// PUBSUB_EMULATOR_HOST??????????SDK????????????????
 		// ?????????SDK???????????
 		if emulatorHost != "" {
@@ -248,12 +248,12 @@ func (q *pubsubQueueService) startReceiveLoop(ctx context.Context) error {
 
 	// Receive?????context?????????
 	q.receiveCtx, q.receiveCancel = context.WithCancel(context.Background())
-	
+
 	q.receiveStarted = true
 	log.Printf("Starting Pub/Sub Receive loop for subscription: %s", q.subName)
 
 	// ?????????Receive???????
-		go func() {
+	go func() {
 		defer func() {
 			q.receiveMutex.Lock()
 			q.receiveStarted = false
@@ -288,10 +288,10 @@ func (q *pubsubQueueService) startReceiveLoop(ctx context.Context) error {
 			})
 
 			if err != nil {
-			if err == context.Canceled {
-				log.Printf("Pub/Sub Receive loop canceled")
-				return
-			}
+				if err == context.Canceled {
+					log.Printf("Pub/Sub Receive loop canceled")
+					return
+				}
 				log.Printf("Error in Pub/Sub Receive loop: %v, restarting...", err)
 				// ?????????????????
 				select {
@@ -318,7 +318,7 @@ func (q *pubsubQueueService) startReceiveLoop(ctx context.Context) error {
 
 func (q *pubsubQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error) {
 	log.Printf("DEBUG: DequeueOCRTask called for Pub/Sub (provider: gcs)")
-	
+
 	if err := q.ensureSubscriptionExists(ctx); err != nil {
 		log.Printf("Warning: Failed to ensure subscription exists: %v, using fallback", err)
 		return q.fallback.DequeueOCRTask(ctx)

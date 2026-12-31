@@ -163,6 +163,21 @@ This application uses Docker Compose for easy setup and execution.
     docker-compose down -v
     ```
 
+## Development
+
+Requires Go 1.27+, Node.js 24+, and the Tesseract / Leptonica development libraries (`protoc` only when you change `proto/greeter.proto`).
+
+```bash
+make setup        # download dependencies
+make verify-fast  # format check, vet, tests, type check
+make verify       # plus vulnerability audit, secret scan, and frontend build
+make proto        # regenerate proto/*.pb.go
+```
+
+For the frontend dev server, run `npm start` in `webapp/` (port 3000, `/api` is proxied to port 8080).
+
+Behavior changes are proposed with [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/` first. Agent instructions are in `CLAUDE.md`.
+
 ## Storage Providers
 
 This application supports multiple cloud storage providers with local emulators:

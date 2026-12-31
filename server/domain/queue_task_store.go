@@ -127,7 +127,7 @@ func (s *sqliteQueueTaskStore) LogDequeue(ctx context.Context, filename string, 
 		log.Printf("Warning: Failed to log dequeue: %v", err)
 		return err
 	}
-	
+
 	rowsAffected, _ := result.RowsAffected()
 	if rowsAffected == 0 {
 		// ??????????????????
@@ -204,7 +204,7 @@ func (s *sqliteQueueTaskStore) GetQueueStats(ctx context.Context, storageProvide
 		FROM queue_tasks
 		WHERE storage_provider = ?
 	`
-	
+
 	var stats QueueStats
 	err := s.db.QueryRowContext(ctx, query, storageProvider).Scan(
 		&stats.Enqueued,
@@ -216,7 +216,7 @@ func (s *sqliteQueueTaskStore) GetQueueStats(ctx context.Context, storageProvide
 	if err != nil {
 		return nil, fmt.Errorf("failed to get queue stats: %w", err)
 	}
-	
+
 	return &stats, nil
 }
 
@@ -238,7 +238,7 @@ func (s *sqliteQueueTaskStore) GetNextTask(ctx context.Context, storageProvider 
 		ORDER BY enqueued_at ASC
 		LIMIT 1
 	`
-	
+
 	var filename, provider string
 	var taskID int64
 	err = tx.QueryRowContext(ctx, query, storageProvider).Scan(&filename, &provider, &taskID)
