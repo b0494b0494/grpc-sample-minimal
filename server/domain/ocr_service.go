@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"io"
 	"sync"
@@ -121,6 +122,14 @@ func (s *ocrService) ProcessDocument(ctx context.Context, filename string, conte
 		wg.Add(1)
 		go func(name string, eng OCREngine) {
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					mu.Lock()
+					defer mu.Unlock()
+					results[name] = &OCRResult{Filename: filename, EngineName: name, Status: "failed",
+						Error: fmt.Errorf("panic in OCR engine: %v", r), ProcessedAt: time.Now()}
+				}
+			}()
 
 			// ?????????????????????
 			// ??????????????????????????

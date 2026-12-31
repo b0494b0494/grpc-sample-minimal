@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
@@ -36,5 +37,23 @@ func TestEngineResultsAreIndependent(t *testing.T) {
 		if err != nil || got == nil || got.Status != want {
 			t.Errorf("%s: result = %+v, err = %v; want %s", engine, got, err, want)
 		}
+	}
+}
+
+type panicEngine struct{ OCREngine }
+
+func (panicEngine) Name() string { return "tesseract" }
+
+func (panicEngine) ProcessDocument(context.Context, string, io.Reader) (*OCRResult, error) {
+	panic("boom")
+}
+
+// エンジンの goroutine の panic は、失敗した結果になること。
+func TestEnginePanicBecomesFailedResult(t *testing.T) {
+	service := NewOCRService()
+	service.RegisterEngine(panicEngine{})
+	results, err := service.ProcessDocument(context.Background(), "a.png", nil, []string{"tesseract"})
+	if err != nil || results["tesseract"] == nil || results["tesseract"].Status != "failed" {
+		t.Fatalf("results = %v, err = %v", results, err)
 	}
 }

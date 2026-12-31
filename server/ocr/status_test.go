@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -48,7 +49,7 @@ func TestProcessOCRTaskKeepsFailedStatus(t *testing.T) {
 type failingDownload struct{ domain.StorageService }
 
 func (failingDownload) DownloadFile(context.Context, string) (io.Reader, error) {
-	return nil, errors.New("no file")
+	return nil, fs.ErrNotExist
 }
 
 func (r *recordingRepo) LogError(context.Context, string, string, string, string, string) error {

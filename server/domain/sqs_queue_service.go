@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -25,9 +27,19 @@ var (
 )
 
 // sqsQueueService ?AWS SQS????????????
+// sqsAPI はこのキューが使う SQS の操作。テストでは偽物を渡す。
+type sqsAPI interface {
+	GetQueueUrl(context.Context, *sqs.GetQueueUrlInput, ...func(*sqs.Options)) (*sqs.GetQueueUrlOutput, error)
+	CreateQueue(context.Context, *sqs.CreateQueueInput, ...func(*sqs.Options)) (*sqs.CreateQueueOutput, error)
+	SendMessage(context.Context, *sqs.SendMessageInput, ...func(*sqs.Options)) (*sqs.SendMessageOutput, error)
+	ReceiveMessage(context.Context, *sqs.ReceiveMessageInput, ...func(*sqs.Options)) (*sqs.ReceiveMessageOutput, error)
+	DeleteMessage(context.Context, *sqs.DeleteMessageInput, ...func(*sqs.Options)) (*sqs.DeleteMessageOutput, error)
+	ChangeMessageVisibility(context.Context, *sqs.ChangeMessageVisibilityInput, ...func(*sqs.Options)) (*sqs.ChangeMessageVisibilityOutput, error)
+}
+
 type sqsQueueService struct {
 	name     string
-	client   *sqs.Client
+	api      sqsAPI
 	queueURL string
 	fallback QueueService
 }
@@ -41,7 +53,10 @@ func NewLocalstackSQSService(engine string) QueueService {
 }
 
 // getSQSClient ?SQS????????????????
-func (q *sqsQueueService) getSQSClient(ctx context.Context) (*sqs.Client, error) {
+func (q *sqsQueueService) getSQSClient(ctx context.Context) (sqsAPI, error) {
+	if q.api != nil {
+		return q.api, nil
+	}
 	var err error
 	sqsClientOnce.Do(func() {
 		localstackEndpoint := os.Getenv("LOCALSTACK_ENDPOINT")
@@ -155,10 +170,7 @@ func (q *sqsQueueService) EnqueueOCRTask(ctx context.Context, filename string, s
 	}
 
 	// OCRTask?JSON???????
-	task := &OCRTask{
-		Filename:        filename,
-		StorageProvider: storageProvider,
-	}
+	task := newOCRTask(filename, storageProvider)
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return fmt.Errorf("failed to marshal OCR task: %w", err)
@@ -194,8 +206,11 @@ func (q *sqsQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error) 
 	output, err := client.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
 		QueueUrl:            aws.String(queueURL),
 		MaxNumberOfMessages: 1,
-		WaitTimeSeconds:     20, // ????????
-		VisibilityTimeout:   30, // ??????????????????
+		MessageSystemAttributeNames: []types.MessageSystemAttributeName{
+			types.MessageSystemAttributeNameApproximateReceiveCount,
+		},
+		WaitTimeSeconds:   20, // ????????
+		VisibilityTimeout: int32(visibilityTimeout / time.Second),
 	})
 	if err != nil {
 		log.Printf("Warning: Failed to receive message from SQS: %v, using fallback", err)
@@ -222,12 +237,15 @@ func (q *sqsQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, error) 
 	// ????????????????????????????
 	// q.deleteMessage(ctx, client, queueURL, message.ReceiptHandle)
 
+	task.Attempts, _ = strconv.Atoi(message.Attributes[string(types.MessageSystemAttributeNameApproximateReceiveCount)])
+	task.Completion = &sqsCompletion{client: client, queueURL: queueURL, receipt: message.ReceiptHandle}
+
 	log.Printf("OCR task dequeued from SQS: file=%s, provider=%s", task.Filename, task.StorageProvider)
 	return &task, nil
 }
 
 // deleteMessage ?SQS????????????
-func (q *sqsQueueService) deleteMessage(ctx context.Context, client *sqs.Client, queueURL string, receiptHandle *string) {
+func (q *sqsQueueService) deleteMessage(ctx context.Context, client sqsAPI, queueURL string, receiptHandle *string) {
 	if receiptHandle == nil {
 		return
 	}
@@ -241,19 +259,25 @@ func (q *sqsQueueService) deleteMessage(ctx context.Context, client *sqs.Client,
 	}
 }
 
-// DeleteOCRTaskMessage ?OCR?????????????SQS????????????
-// ???????????????????
-func (q *sqsQueueService) DeleteOCRTaskMessage(ctx context.Context, receiptHandle *string) error {
-	client, err := q.getSQSClient(ctx)
-	if err != nil {
-		return err
-	}
+type sqsCompletion struct {
+	client   sqsAPI
+	queueURL string
+	receipt  *string
+}
 
-	queueURL, err := q.getQueueURL(ctx)
-	if err != nil {
-		return err
-	}
+func (c *sqsCompletion) Done(ctx context.Context) error {
+	_, err := c.client.DeleteMessage(ctx, &sqs.DeleteMessageInput{QueueUrl: aws.String(c.queueURL), ReceiptHandle: c.receipt})
+	return err
+}
 
-	q.deleteMessage(ctx, client, queueURL, receiptHandle)
-	return nil
+// Release は何もしない。期限が切れると再配信される。
+func (c *sqsCompletion) Release(context.Context) error { return nil }
+
+func (c *sqsCompletion) Extend(ctx context.Context) error {
+	_, err := c.client.ChangeMessageVisibility(ctx, &sqs.ChangeMessageVisibilityInput{
+		QueueUrl:          aws.String(c.queueURL),
+		ReceiptHandle:     c.receipt,
+		VisibilityTimeout: int32(visibilityTimeout / time.Second),
+	})
+	return err
 }

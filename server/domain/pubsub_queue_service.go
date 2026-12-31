@@ -182,7 +182,8 @@ func (q *pubsubQueueService) ensureSubscriptionExists(ctx context.Context) error
 	if !exists {
 		sub, err = client.CreateSubscription(ctx, q.subName, pubsub.SubscriptionConfig{
 			Topic:       q.topic,
-			AckDeadline: 30 * time.Second, // 30??time.Duration??????????
+			AckDeadline: visibilityTimeout,
+			RetryPolicy: retryPolicy(),
 		})
 		if status.Code(err) == codes.AlreadyExists {
 			sub = client.Subscription(q.subName)
@@ -195,6 +196,10 @@ func (q *pubsubQueueService) ensureSubscriptionExists(ctx context.Context) error
 		time.Sleep(500 * time.Millisecond)
 	} else {
 		log.Printf("Pub/Sub subscription found: %s", q.subName)
+		// 以前に作った購読にも再試行の間隔を付ける
+		if _, err := sub.Update(ctx, pubsub.SubscriptionConfigToUpdate{RetryPolicy: retryPolicy()}); err != nil {
+			log.Printf("Warning: Failed to set retry policy: %v", err)
+		}
 	}
 
 	q.sub = sub
@@ -214,10 +219,7 @@ func (q *pubsubQueueService) EnqueueOCRTask(ctx context.Context, filename string
 	}
 
 	// OCRTask?JSON???????
-	task := &OCRTask{
-		Filename:        filename,
-		StorageProvider: storageProvider,
-	}
+	task := newOCRTask(filename, storageProvider)
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return fmt.Errorf("failed to marshal OCR task: %w", err)
@@ -272,6 +274,9 @@ func (q *pubsubQueueService) startReceiveLoop(ctx context.Context) error {
 
 	q.receiveStarted = true
 	log.Printf("Starting Pub/Sub Receive loop for subscription: %s", q.subName)
+	// 処理が終わるまで次を受け取らない
+	q.sub.ReceiveSettings.MaxOutstandingMessages = 1
+	q.sub.ReceiveSettings.NumGoroutines = 1
 
 	// ?????????Receive???????
 	go func() {
@@ -290,15 +295,25 @@ func (q *pubsubQueueService) startReceiveLoop(ctx context.Context) error {
 				var t OCRTask
 				if err := json.Unmarshal(msg.Data, &t); err != nil {
 					log.Printf("Warning: Failed to unmarshal OCR task: %v", err)
-					msg.Nack()
+					msg.Ack() // 壊れたメッセージは再配信しない
 					return
 				}
 
 				// ???????????????????select????
+				completion := &pubsubCompletion{msg: msg, finished: make(chan struct{})}
+				t.Completion = completion
+				if msg.DeliveryAttempt != nil {
+					t.Attempts = *msg.DeliveryAttempt
+				}
 				select {
 				case q.taskChan <- &t:
-					msg.Ack()
 					log.Printf("OCR task enqueued to internal channel: file=%s, provider=%s", t.Filename, t.StorageProvider)
+					// 戻ると次を受信するので、処理が終わるまで待つ
+					select {
+					case <-completion.finished:
+					case <-q.receiveCtx.Done():
+						msg.Nack()
+					}
 				case <-q.receiveCtx.Done():
 					msg.Nack()
 					log.Printf("Warning: Context canceled while enqueuing task")
@@ -373,3 +388,27 @@ func (q *pubsubQueueService) DequeueOCRTask(ctx context.Context) (*OCRTask, erro
 		return nil, ctx.Err()
 	}
 }
+
+// retryPolicy は返却したメッセージをすぐには再配信させない。
+func retryPolicy() *pubsub.RetryPolicy {
+	return &pubsub.RetryPolicy{MinimumBackoff: 10 * time.Second, MaximumBackoff: 600 * time.Second}
+}
+
+// pubsubCompletion の期限はライブラリが自動で延ばすので、Extend は何もしない。
+type pubsubCompletion struct {
+	msg      *pubsub.Message
+	once     sync.Once
+	finished chan struct{}
+}
+
+func (c *pubsubCompletion) Done(context.Context) error {
+	c.once.Do(func() { c.msg.Ack(); close(c.finished) })
+	return nil
+}
+
+func (c *pubsubCompletion) Release(context.Context) error {
+	c.once.Do(func() { c.msg.Nack(); close(c.finished) })
+	return nil
+}
+
+func (c *pubsubCompletion) Extend(context.Context) error { return nil }
