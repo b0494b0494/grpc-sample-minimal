@@ -171,7 +171,7 @@ services:
       - "10000:10000"  # Blob service
       - "10001:10001"  # Queue service?Phase 2?????: localstackSQSService, azuriteQueueService, gcpPubSubService?
       - "10002:10002"  # Table service
-    command: ["azurite", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--queueHost", "0.0.0.0", "--queuePort", "10001", "--tableHost", "0.0.0.0", "--tablePort", "10002"]
+    command: ["azurite", "--skipApiVersionCheck", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--queueHost", "0.0.0.0", "--queuePort", "10001", "--tableHost", "0.0.0.0", "--tablePort", "10002"]
     networks:
       - grpc-network
 

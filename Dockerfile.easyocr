@@ -21,7 +21,7 @@ COPY server/domain/ ./server/domain/
 COPY server/ocr/ ./server/ocr/
 
 # EasyOCR?????????CGO???Tesseract?????????
-RUN CGO_ENABLED=1 GOOS=linux go build -o ocr-easyocr-service ./server/ocr/main.go
+RUN CGO_ENABLED=1 GOOS=linux go build -o ocr-easyocr-service ./server/ocr
 
 # Runtime stage: Python??????????PyTorch/EasyOCR???
 FROM python:3.11-slim-trixie

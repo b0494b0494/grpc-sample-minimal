@@ -13,4 +13,5 @@
 
 ## 3. 確認
 - [x] 3.0 10分の上限、panic、4回目で `completed` がある場合。テスト: 短い上限と偽のエンジン
-- [ ] 3.1 `make verify` が成功し、compose で1件のアップロード後に同じ OCR がログに繰り返し出ない
+- [x] 3.1 `make verify` が成功し、compose で1件のアップロード後に同じ OCR がログに繰り返し出ない
+  - 2027-01-01 に Pub/Sub と Azure で確認(3分以上で各1回)。S3 は LocalStack が起動せず未確認

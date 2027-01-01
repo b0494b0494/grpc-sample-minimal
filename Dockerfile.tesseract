@@ -22,7 +22,7 @@ COPY server/domain/ ./server/domain/
 COPY server/ocr/ ./server/ocr/
 
 # ????Tesseract???????
-RUN CGO_ENABLED=1 GOOS=linux go build -o ocr-tesseract-service ./server/ocr/main.go
+RUN CGO_ENABLED=1 GOOS=linux go build -o ocr-tesseract-service ./server/ocr
 
 FROM alpine:3.25
 RUN apk add --no-cache \

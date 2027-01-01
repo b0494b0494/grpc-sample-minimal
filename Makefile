@@ -24,9 +24,13 @@ fmt-check:
 	@out="$$(git ls-files '*.go' ':!*.pb.go' | xargs gofmt -l)"; \
 	if [ -n "$$out" ]; then echo "gofmt が必要: $$out"; exit 1; fi
 
-go-check: fmt-check
+go-check: fmt-check docker-check
 	go vet ./...
 	go test ./...
+
+# Dockerfile がパッケージの一部のファイルだけをビルドしていないか
+docker-check:
+	@if grep -nE '^RUN .*go build .*[.]go( |$$)' Dockerfile*; then echo 'go build はファイルではなくパッケージを指定する'; exit 1; fi
 
 web-check:
 	cd webapp && npm run typecheck && npm test
