@@ -90,12 +90,6 @@ export const useFileUpload = (
     };
   }, [options.useWorker, updateTask]);
 
-  const getApiConfig = () => {
-    const API_BASE_URL = 'http://localhost:8080';
-    
-    return { API_BASE_URL };
-  };
-
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const filesArray = Array.from(e.target.files);
@@ -124,7 +118,8 @@ export const useFileUpload = (
     const tasks = createTasks(selectedFiles, storageProvider);
     addTasks(tasks);
 
-    const { API_BASE_URL } = getApiConfig();
+    // Worker は相対 URL を解決できないので、画面のオリジンを渡す
+    const apiBaseUrl = window.location.origin;
     const workerManager = workerManagerRef.current;
     
     // Try to use Worker if enabled, fall back to sync if Worker unavailable
@@ -137,7 +132,7 @@ export const useFileUpload = (
         
         if (workerManager.isAvailable()) {
           // Use Web Worker for background processing
-          await uploadWithWorker(tasks, workerManager, API_BASE_URL);
+          await uploadWithWorker(tasks, workerManager, apiBaseUrl);
         } else {
           // Worker not available, fall back to sync
           console.warn('Worker is not available, using synchronous upload');

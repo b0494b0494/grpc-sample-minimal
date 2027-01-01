@@ -1,14 +1,12 @@
 import { GreetingResponse, ChatMessage, FileUploadStatus, FileListResponse, OCRRequest, OCRResponse, OCRResultResponse, OCRListResponse, OCRComparisonResponse } from '../types';
-
-// Use environment variable if available, otherwise use empty string for proxy
-const API_BASE_URL = import.meta.env.REACT_APP_API_BASE_URL || '';
+import { apiFetch } from './api';
 
 const headers = {
   'Content-Type': 'application/json',
 };
 
 export const greetService = async (name: string): Promise<GreetingResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/greet`, {
+  const response = await apiFetch(`/api/greet`, {
     method: 'POST',
     headers: headers,
     body: JSON.stringify({ name }),
@@ -17,7 +15,7 @@ export const greetService = async (name: string): Promise<GreetingResponse> => {
 };
 
 export const streamCounterService = (onMessage: (data: string) => void, onError: (event: Event) => void, onEnd: (data: string) => void): (() => void) => {
-  const eventSource = new EventSource(`${API_BASE_URL}/api/stream-counter`);
+  const eventSource = new EventSource(`/api/stream-counter`);
 
   eventSource.onmessage = (event) => {
     onMessage(event.data);
@@ -25,6 +23,7 @@ export const streamCounterService = (onMessage: (data: string) => void, onError:
 
   eventSource.onerror = (event) => {
     onError(event);
+    void apiFetch('/api/session');
     eventSource.close();
   };
 
@@ -37,7 +36,7 @@ export const streamCounterService = (onMessage: (data: string) => void, onError:
 };
 
 export const chatStreamService = (onMessage: (data: string) => void, onError: (event: Event) => void): (() => void) => {
-  const eventSource = new EventSource(`${API_BASE_URL}/api/chat-stream`);
+  const eventSource = new EventSource(`/api/chat-stream`);
 
   eventSource.onmessage = (event) => {
     onMessage(event.data);
@@ -45,6 +44,7 @@ export const chatStreamService = (onMessage: (data: string) => void, onError: (e
 
   eventSource.onerror = (event) => {
     onError(event);
+    void apiFetch('/api/session');
     eventSource.close();
   };
 
@@ -52,7 +52,7 @@ export const chatStreamService = (onMessage: (data: string) => void, onError: (e
 };
 
 export const sendChatMessageService = async (user: string, message: string): Promise<Response> => {
-  const response = await fetch(`${API_BASE_URL}/api/send-chat`, {
+  const response = await apiFetch(`/api/send-chat`, {
     method: 'POST',
     headers: headers,
     body: JSON.stringify({ user, message }),
@@ -72,7 +72,7 @@ export const uploadFileService = async (file: File, storageProvider: string): Pr
   formData.append('uploadFile', file, file.name); // Explicitly set filename
   formData.append('storageProvider', storageProvider);
 
-  const response = await fetch(`${API_BASE_URL}/api/upload-file`, {
+  const response = await apiFetch(`/api/upload-file`, {
     method: 'POST',
     body: formData,
   });
@@ -116,7 +116,7 @@ export const uploadFileService = async (file: File, storageProvider: string): Pr
 };
 
 export const downloadFileService = async (filename: string, storageProvider: string): Promise<Response> => {
-  const response = await fetch(`${API_BASE_URL}/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
+  const response = await apiFetch(`/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
   });
   return response;
 };
@@ -127,8 +127,8 @@ export const downloadFileAsBlob = async (
   storageProvider: string
 ): Promise<Blob> => {
   // Add preview=true to get inline content disposition
-  const response = await fetch(
-    `${API_BASE_URL}/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&preview=true`,
+  const response = await apiFetch(
+    `/api/download-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&preview=true`,
     {
       method: 'GET',
     }
@@ -142,7 +142,7 @@ export const downloadFileAsBlob = async (
 };
 
 export const listFilesService = async (storageProvider: string): Promise<FileListResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/list-files?storageProvider=${encodeURIComponent(storageProvider)}`, {
+  const response = await apiFetch(`/api/list-files?storageProvider=${encodeURIComponent(storageProvider)}`, {
   });
   if (!response.ok) {
     throw new Error(`Failed to list files: ${response.statusText}`);
@@ -156,7 +156,7 @@ export interface DeleteFileResponse {
 }
 
 export const deleteFileService = async (filename: string, storageProvider: string): Promise<DeleteFileResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/delete-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
+  const response = await apiFetch(`/api/delete-file?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
     method: 'DELETE',
   });
   if (!response.ok) {
@@ -167,7 +167,7 @@ export const deleteFileService = async (filename: string, storageProvider: strin
 
 // OCR related services
 export const processOCRService = async (filename: string, storageProvider: string): Promise<OCRResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/process-ocr`, {
+  const response = await apiFetch(`/api/process-ocr`, {
     method: 'POST',
     headers: headers,
     body: JSON.stringify({ filename, storage_provider: storageProvider }),
@@ -179,7 +179,7 @@ export const processOCRService = async (filename: string, storageProvider: strin
 };
 
 export const getOCRResultService = async (filename: string, storageProvider: string, engineName: string = 'tesseract'): Promise<OCRResultResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/get-ocr-result?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&engineName=${encodeURIComponent(engineName)}`, {
+  const response = await apiFetch(`/api/get-ocr-result?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}&engineName=${encodeURIComponent(engineName)}`, {
   });
   if (!response.ok) {
     throw new Error(`Failed to get OCR result: ${response.statusText}`);
@@ -188,7 +188,7 @@ export const getOCRResultService = async (filename: string, storageProvider: str
 };
 
 export const listOCRResultsService = async (storageProvider: string): Promise<OCRListResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/list-ocr-results?storageProvider=${encodeURIComponent(storageProvider)}`, {
+  const response = await apiFetch(`/api/list-ocr-results?storageProvider=${encodeURIComponent(storageProvider)}`, {
   });
   if (!response.ok) {
     throw new Error(`Failed to list OCR results: ${response.statusText}`);
@@ -197,7 +197,7 @@ export const listOCRResultsService = async (storageProvider: string): Promise<OC
 };
 
 export const compareOCRResultsService = async (filename: string, storageProvider: string): Promise<OCRComparisonResponse> => {
-  const response = await fetch(`${API_BASE_URL}/api/compare-ocr-results?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
+  const response = await apiFetch(`/api/compare-ocr-results?filename=${encodeURIComponent(filename)}&storageProvider=${encodeURIComponent(storageProvider)}`, {
   });
   if (!response.ok) {
     throw new Error(`Failed to compare OCR results: ${response.statusText}`);

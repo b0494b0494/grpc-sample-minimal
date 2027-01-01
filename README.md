@@ -40,6 +40,8 @@ This application uses Docker Compose for easy setup and execution.
 3.  **Configure Environment Variables:** Create a `.env` file in the project root with the following content:
     ```
     AUTH_TOKEN=my-secret-token
+    # Password for the web app. Use your own long random value (required)
+    WEB_AUTH_TOKEN=YOUR_WEB_PASSWORD
     AWS_ACCESS_KEY_ID=test
     AWS_SECRET_ACCESS_KEY=test
     AWS_REGION=us-east-1
@@ -92,7 +94,7 @@ This application uses Docker Compose for easy setup and execution.
     - **webapp:** Web application with React frontend and Go backend (port 8080)
 
     **Storage Emulators:**
-    - **AWS emulator:** The `localstack` service runs [moto](https://github.com/getmoto/moto), which emulates AWS S3 and SQS locally (it keeps the old service name so existing `.env` files work). The emulator ports and the web app (8080) are bound to `127.0.0.1` only, because they have no authentication. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and one SQS queue per OCR engine (`ocr-tasks-<engine>`) on startup (port 4566).
+    - **AWS emulator:** The `localstack` service runs [moto](https://github.com/getmoto/moto), which emulates AWS S3 and SQS locally (it keeps the old service name so existing `.env` files work). The emulator ports and the web app (8080) are bound to `127.0.0.1` only, because the emulators have no authentication and the web app has no TLS. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and one SQS queue per OCR engine (`ocr-tasks-<engine>`) on startup (port 4566).
     - **fake-gcs:** The `fake-gcs` service emulates Google Cloud Storage locally (port 4443).
     - **pubsub-emulator:** The `pubsub-emulator` service emulates Google Cloud Pub/Sub locally. It automatically creates topics and subscriptions for OCR task processing (port 8085).
     - **Azurite:** The `azurite` service emulates Azure Blob Storage and Queue Storage locally:
@@ -134,7 +136,7 @@ This application uses Docker Compose for easy setup and execution.
     client-1 exited with code 0
     ```
 
-5.  **Access the Web Application:** Open your web browser and go to `http://localhost:8080`.
+5.  **Access the Web Application:** Open your web browser, go to `http://localhost:8080` and log in with the value of `WEB_AUTH_TOKEN`. Scripts that call the API must log in first (`POST /api/login` with `{"password": "..."}`) and send the returned cookie.
     - The React application will load, and you can interact with the gRPC services through its UI.
     - Navigate to the **Files** page to test file operations:
       - **Upload**: Select a file (click or drag and drop) and upload it to the chosen storage provider
@@ -180,7 +182,7 @@ Behavior changes are proposed with [OpenSpec](https://github.com/Fission-AI/Open
 
 ## Known Limitations
 
-- The web app's HTTP API has no authentication of its own: anyone who can reach port 8080 can use it. Do not expose this sample publicly.
+- The web app asks for the `WEB_AUTH_TOKEN` password, but it serves plain HTTP, has one shared password and does not limit login attempts. Do not expose this sample publicly without TLS in front of it.
 - gRPC calls use `AUTH_TOKEN` as a shared secret, sent without TLS.
 
 ## Storage Providers

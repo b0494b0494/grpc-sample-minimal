@@ -8,5 +8,6 @@ export default defineConfig({
   publicDir: false,
   // Go の Web サーバーが webapp/build を配信する
   build: { outDir: 'build' },
-  server: { port: 3000, proxy: { '/api': 'http://localhost:8080' } },
+  server: { port: 3000, // Host を書き換えない。webapp は Origin と Host の一致を確認する
+  proxy: { '/api': { target: 'http://localhost:8080', changeOrigin: false } } },
 });

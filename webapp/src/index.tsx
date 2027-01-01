@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
 import App from './App';
+import { AuthGate } from './components/AuthGate';
 import { UploadQueueProvider } from './contexts/UploadQueueContext';
 
 const rootElement = document.getElementById('root');
@@ -11,9 +12,11 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <BrowserRouter>
-      <UploadQueueProvider>
-        <App />
-      </UploadQueueProvider>
+      <AuthGate>
+        <UploadQueueProvider>
+          <App />
+        </UploadQueueProvider>
+      </AuthGate>
     </BrowserRouter>
   </React.StrictMode>
 );

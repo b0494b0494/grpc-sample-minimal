@@ -2,12 +2,6 @@ FROM node:26 AS builder
 
 WORKDIR /app/webapp
 
-# Accept build arguments for environment variables
-ARG REACT_APP_API_BASE_URL
-
-# Set environment variables for build
-ENV REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL}
-
 COPY webapp/package.json webapp/package-lock.json ./
 RUN npm ci --ignore-scripts
 
