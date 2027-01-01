@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, Routes, Route, Navigate } from 'react-router-dom';
 import { Container, Navbar, Nav } from 'react-bootstrap';
 import { Greeting, CounterStream, Chat, FileUpload, FileDownload, OCRResults } from './components';
+import { logout } from './services/api';
 
 function App() {
   const [storageProvider, setStorageProvider] = useState<string>('s3'); // Default to s3
@@ -20,6 +21,9 @@ function App() {
               <Nav.Link as={Link} to="/files" className="px-3">Files</Nav.Link>
               <Nav.Link as={Link} to="/ocr" className="px-3">OCR Results</Nav.Link>
             </Nav>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void logout()}>
+              Log out
+            </button>
           </Navbar.Collapse>
         </Container>
       </Navbar>

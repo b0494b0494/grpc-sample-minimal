@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal, Spinner, Alert } from 'react-bootstrap';
 import { downloadFileAsBlob } from '../services/grpcService';
+import { apiFetch } from '../services/api';
 import { getFileType } from '../utils/fileUtils';
 
 interface FilePreviewModalProps {
@@ -18,7 +19,7 @@ const TextPreview: React.FC<{ url: string }> = ({ url }) => {
   useEffect(() => {
     setLoading(true);
     setError(null);
-    fetch(url)
+    apiFetch(url)
       .then(res => {
         if (!res.ok) {
           throw new Error(`Failed to fetch text: ${res.statusText}`);

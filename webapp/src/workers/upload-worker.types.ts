@@ -58,9 +58,14 @@ export interface TaskErrorMessage extends WorkerMessage {
   };
 }
 
+export interface UnauthorizedMessage extends WorkerMessage {
+  type: 'UNAUTHORIZED';
+}
+
 export type WorkerRequestMessage = UploadTaskMessage | CancelTaskMessage;
 
 export type WorkerResponseMessage = 
   | ProgressUpdateMessage 
   | TaskCompleteMessage 
-  | TaskErrorMessage;
+  | TaskErrorMessage
+  | UnauthorizedMessage;

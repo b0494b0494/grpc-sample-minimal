@@ -9,6 +9,7 @@ import {
   TaskCompleteMessage,
   TaskErrorMessage,
 } from '../workers/upload-worker.types';
+import { reportUnauthorized } from '../services/api';
 
 export type WorkerMessageHandler = (message: WorkerResponseMessage) => void;
 
@@ -145,7 +146,7 @@ export class UploadWorkerManager {
         controllers.set(taskId, controller);
 
         try {
-          const uploadUrl = 'http://localhost:8080/api/upload-file';
+          const uploadUrl = apiBaseUrl + '/api/upload-file';
           const response = await fetch(uploadUrl, {
             method: 'POST',
             body: formData,
@@ -155,6 +156,10 @@ export class UploadWorkerManager {
           if (cancelledTasks.has(taskId)) {
             cancelledTasks.delete(taskId);
             return;
+          }
+
+          if (response.status === 401) {
+            self.postMessage({ type: 'UNAUTHORIZED' });
           }
 
           if (!response.ok) {
@@ -237,6 +242,11 @@ export class UploadWorkerManager {
    * Handle Worker messages
    */
   private handleWorkerMessage(message: WorkerResponseMessage): void {
+    if (message.type === 'UNAUTHORIZED') {
+      reportUnauthorized();
+      return;
+    }
+
     // Handle task completion/error for Promise-based uploadTask()
     if (message.type === 'TASK_COMPLETE' || message.type === 'TASK_ERROR') {
       const taskId = message.type === 'TASK_COMPLETE' 

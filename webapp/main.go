@@ -33,23 +33,37 @@ func spaHandler(dir string) http.Handler {
 	})
 }
 
-func main() {
-	http.Handle("/", spaHandler("webapp/build"))
+// newHandler は画面と API の経路を組み立てる。/api/ は全体を認証の内側に置く。
+func newHandler(auth *handlers.Auth, staticDir string) http.Handler {
+	api := http.NewServeMux()
+	api.HandleFunc("/api/login", auth.LoginHandler)
+	api.HandleFunc("/api/logout", auth.LogoutHandler)
+	api.HandleFunc("/api/session", auth.SessionHandler)
+	api.HandleFunc("/api/greet", handlers.GreetHandler)
+	api.HandleFunc("/api/stream-counter", handlers.StreamCounterHandler)
+	api.HandleFunc("/api/chat-stream", handlers.ChatStreamHandler)
+	api.HandleFunc("/api/send-chat", handlers.SendChatHandler)
+	api.HandleFunc("/api/upload-file", handlers.UploadFileHandler)
+	api.HandleFunc("/api/download-file", handlers.DownloadFileHandler)
+	api.HandleFunc("/api/list-files", handlers.ListFilesHandler)
+	api.HandleFunc("/api/delete-file", handlers.DeleteFileHandler)
+	api.HandleFunc("/api/process-ocr", handlers.ProcessOCRHandler)
+	api.HandleFunc("/api/get-ocr-result", handlers.GetOCRResultHandler)
+	api.HandleFunc("/api/list-ocr-results", handlers.ListOCRResultsHandler)
+	api.HandleFunc("/api/compare-ocr-results", handlers.CompareOCRResultsHandler)
 
-	http.HandleFunc("/api/greet", handlers.GreetHandler)
-	http.HandleFunc("/api/stream-counter", handlers.StreamCounterHandler)
-	http.HandleFunc("/api/chat-stream", handlers.ChatStreamHandler)
-	http.HandleFunc("/api/send-chat", handlers.SendChatHandler)
-	http.HandleFunc("/api/upload-file", handlers.UploadFileHandler)
-	http.HandleFunc("/api/download-file", handlers.DownloadFileHandler)
-	http.HandleFunc("/api/list-files", handlers.ListFilesHandler)
-	http.HandleFunc("/api/delete-file", handlers.DeleteFileHandler)
-	// OCR related endpoints
-	http.HandleFunc("/api/process-ocr", handlers.ProcessOCRHandler)
-	http.HandleFunc("/api/get-ocr-result", handlers.GetOCRResultHandler)
-	http.HandleFunc("/api/list-ocr-results", handlers.ListOCRResultsHandler)
-	http.HandleFunc("/api/compare-ocr-results", handlers.CompareOCRResultsHandler)
+	mux := http.NewServeMux()
+	mux.Handle("/api/", auth.Protect(api))
+	mux.Handle("/", spaHandler(staticDir))
+	return mux
+}
+
+func main() {
+	auth, err := handlers.NewAuth(os.Getenv("WEB_AUTH_TOKEN"))
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	log.Printf("Web server listening on port %s", webPort)
-	log.Fatal(http.ListenAndServe(webPort, nil))
+	log.Fatal(http.ListenAndServe(webPort, newHandler(auth, "webapp/build")))
 }
