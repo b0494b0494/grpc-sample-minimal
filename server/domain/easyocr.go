@@ -113,8 +113,23 @@ func saveImageToTempFileForEasyOCR(img image.Image) (*os.File, error) {
 	return readFile, nil
 }
 
+// easyOCRTimeout は1枚の上限。CPU では負荷や初回の読み込みで1分近くかかる。
+const easyOCRTimeout = 5 * time.Minute
+
+// easyOCRSlot は EasyOCR の同時実行を1つにする。
+var easyOCRSlot = make(chan struct{}, 1)
+
 // callEasyOCR Python????????EasyOCR?????
 func (e *easyOCREngine) callEasyOCR(parent context.Context, imagePath string) (string, float64, error) {
+	// 並行に起動すると CPU を取り合って時間切れになるので、1つずつ実行する。
+	// 順番待ちは下の制限時間に含めない
+	select {
+	case easyOCRSlot <- struct{}{}:
+		defer func() { <-easyOCRSlot }()
+	case <-parent.Done():
+		return "", 0.0, parent.Err()
+	}
+
 	// Python???????????????????????: ?????????
 	scriptPath := os.Getenv("EASYOCR_SCRIPT_PATH")
 	if scriptPath == "" {
@@ -125,7 +140,7 @@ func (e *easyOCREngine) callEasyOCR(parent context.Context, imagePath string) (s
 	langsStr := strings.Join(e.languages, ",")
 
 	// Python????????
-	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
+	ctx, cancel := context.WithTimeout(parent, easyOCRTimeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "python3", scriptPath, imagePath, langsStr)

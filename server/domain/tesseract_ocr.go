@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/otiai10/gosseract/v2"
@@ -67,8 +68,15 @@ func (e *tesseractEngine) ProcessDocument(ctx context.Context, filename string, 
 	return result, result.Error
 }
 
+var tesseractMutex sync.Mutex
+
 // ProcessImage ????OCR?????
 func (e *tesseractEngine) ProcessImage(ctx context.Context, img image.Image) (string, float64, error) {
+	// gosseract は初期化中に標準エラーを /dev/null に向けて戻す。
+	// 並行に実行すると /dev/null のまま残り、以後のログが消えるので直列にする
+	tesseractMutex.Lock()
+	defer tesseractMutex.Unlock()
+
 	// gosseract?OCR??
 	client := gosseract.NewClient()
 	defer client.Close()
