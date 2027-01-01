@@ -28,6 +28,8 @@ export class UploadWorkerManager {
     timeout: ReturnType<typeof setTimeout>;
   }> = new Map();
 
+  private cancelledIds = new Set<string>();
+
   /**
    * Initialize Worker
    */
@@ -79,6 +81,7 @@ export class UploadWorkerManager {
   private getWorkerCode(): string {
     return `
       const cancelledTasks = new Set();
+      const controllers = new Map();
 
       self.addEventListener('message', async (event) => {
         const message = event.data;
@@ -109,6 +112,7 @@ export class UploadWorkerManager {
           case 'CANCEL_TASK': {
             const { taskId } = message.payload;
             cancelledTasks.add(taskId);
+            controllers.get(taskId)?.abort();
             break;
           }
         }
@@ -137,11 +141,15 @@ export class UploadWorkerManager {
         formData.append('uploadFile', file, fileName);
         formData.append('storageProvider', storageProvider);
 
+        const controller = new AbortController();
+        controllers.set(taskId, controller);
+
         try {
           const uploadUrl = 'http://localhost:8080/api/upload-file';
           const response = await fetch(uploadUrl, {
             method: 'POST',
             body: formData,
+            signal: controller.signal,
           });
 
           if (cancelledTasks.has(taskId)) {
@@ -218,6 +226,8 @@ export class UploadWorkerManager {
             return;
           }
           throw error;
+        } finally {
+          controllers.delete(taskId);
         }
       }
     `;
@@ -308,6 +318,11 @@ export class UploadWorkerManager {
       throw new Error(`Invalid API base URL: "${apiBaseUrl}". Must be absolute URL.`);
     }
 
+    // ファイルの読み込み中にキャンセルされた場合は送らない
+    if (this.isCancelled(taskId)) {
+      throw new Error('Upload cancelled');
+    }
+
     // Create Promise for this task
     return new Promise<boolean>((resolve, reject) => {
       // Set up timeout
@@ -351,6 +366,8 @@ export class UploadWorkerManager {
    * Cancel task
    */
   cancelTask(taskId: string): void {
+    this.cancelledIds.add(taskId);
+
     // Cancel pending Promise if exists
     const pendingTask = this.pendingTasks.get(taskId);
     if (pendingTask) {
@@ -371,6 +388,10 @@ export class UploadWorkerManager {
     };
 
     this.worker.postMessage(message);
+  }
+
+  isCancelled(taskId: string): boolean {
+    return this.cancelledIds.has(taskId);
   }
 
   /**
