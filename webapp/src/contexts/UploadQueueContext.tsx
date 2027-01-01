@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { UploadTask, UploadQueueState } from '../types';
+import { applyTaskUpdate } from '../utils/taskState';
+import { getUploadWorkerManager } from '../utils/uploadWorkerManager';
 
 interface UploadQueueContextType {
   queueState: UploadQueueState;
@@ -41,7 +43,7 @@ export const UploadQueueProvider: React.FC<{ children: ReactNode }> = ({ childre
   const updateTask = useCallback((taskId: string, updates: Partial<UploadTask>) => {
     setQueueState(prev => {
       const updatedTasks = prev.tasks.map(task =>
-        task.id === taskId ? { ...task, ...updates } : task
+        task.id === taskId ? applyTaskUpdate(task, updates) : task
       );
 
       // Update activeTaskId if task status changed to uploading
@@ -78,6 +80,7 @@ export const UploadQueueProvider: React.FC<{ children: ReactNode }> = ({ childre
   }, []);
 
   const cancelTask = useCallback((taskId: string) => {
+    getUploadWorkerManager().cancelTask(taskId);
     setQueueState(prev => {
       const updatedTasks = prev.tasks.map(task =>
         task.id === taskId && (task.status === 'pending' || task.status === 'uploading')

@@ -180,8 +180,7 @@ export const useFileUpload = (
     // Start all uploads in parallel (Worker handles them)
     const uploadPromises = tasks.map(async (task) => {
       // Check if task was cancelled before starting
-      const currentTask = queueState.tasks.find(t => t.id === task.id);
-      if (currentTask?.status === 'cancelled') {
+      if (workerManager.isCancelled(task.id)) {
         return undefined;
       }
 
@@ -203,6 +202,11 @@ export const useFileUpload = (
         // Check task status after upload completes (handled by message handlers)
         // The message handlers will update the task status via TASK_COMPLETE/TASK_ERROR
       } catch (error: any) {
+        // キャンセルは失敗に数えない
+        if (workerManager.isCancelled(task.id)) {
+          return undefined;
+        }
+
         // Handle upload errors
         const errorMsg = error?.message || error?.toString() || 'Unknown error';
         console.error(`Worker upload failed for task ${task.id}:`, errorMsg);
@@ -241,7 +245,9 @@ export const useFileUpload = (
   };
 
   const showFinalStatus = (success: number, failed: number) => {
-    if (failed === 0) {
+    if (success + failed === 0) {
+      setUploadStatus('Upload cancelled.');
+    } else if (failed === 0) {
       setUploadStatus(`All ${success} file(s) uploaded successfully.`);
       setSelectedFiles([]);
     } else if (success === 0) {
@@ -261,8 +267,7 @@ export const useFileUpload = (
       const task = tasks[i];
       
       // Check if task was cancelled
-      const currentTask = queueState.tasks.find(t => t.id === task.id);
-      if (currentTask?.status === 'cancelled') {
+      if (workerManagerRef.current.isCancelled(task.id)) {
         continue;
       }
 
