@@ -41,7 +41,9 @@ WORKDIR /app
 RUN mkdir -p /app/data
 
 # EasyOCR????????PyTorch????????
-RUN pip3 install --no-cache-dir easyocr
+# CPU で動かすので、GPU 用の部品が入らない CPU 版の PyTorch を先に入れる
+RUN pip3 install --no-cache-dir torch==2.16.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+RUN pip3 install --no-cache-dir easyocr==1.7.2
 # モデルをビルド時に取得する(初回の処理で時間切れにならないように)
 RUN python3 -c "import easyocr; easyocr.Reader(['ja', 'en'], gpu=False, verbose=False)"
 

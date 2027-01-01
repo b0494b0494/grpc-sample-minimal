@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. 土台の確認
-- [ ] 1.1 (ダウンロードの承認後)`docker build -f Dockerfile.easyocr .` が成功し、コンテナで画像1枚の OCR が通る
+- [x] 1.1 (ダウンロードの承認後)`docker build -f Dockerfile.easyocr .` が成功し、コンテナで画像1枚の OCR が通る
 
 ## 2. キュー
 - [x] 2.1 キューの名前とキャッシュを(保存先, エンジン)にする。テスト: 2エンジンへの投入が別のキューに届く
@@ -16,4 +16,6 @@
 
 ## 4. 構成と文書
 - [x] 4.1 compose と README を更新し、使われていない `EASYOCR_ENABLED` を消す。`docker compose config -q` が成功する
-- [ ] 4.2 `make verify` が成功し、compose で画像1枚に2エンジンの結果が出る
+- [x] 4.2 `make verify` が成功し、compose で画像1枚に2エンジンの結果が出る
+
+2027-01-01 の確認: CPU 版 PyTorch でイメージ 1.6GB。ネットワークなしで読み取り可能。compose の S3、GCS、Azure で両エンジンが completed。EasyOCR は並行に起動すると60秒で打ち切られたため、1つずつ実行し、1枚の上限を5分にする(7秒から3分近くまで、起動直後と負荷で大きくばらつく)。

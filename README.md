@@ -48,7 +48,7 @@ This application uses Docker Compose for easy setup and execution.
     GRPC_SERVER_PORT=50051
     OCR_SERVICE_PORT=50052
     # OCR engines the server enqueues tasks for (default: tesseract)
-    OCR_ENGINES=tesseract
+    OCR_ENGINES=tesseract,easyocr
     DB_PATH=/app/data/files.db
     # GCS emulator
     STORAGE_EMULATOR_HOST=fake-gcs:4443
@@ -254,9 +254,8 @@ This application supports multiple OCR engines running in separate containers:
 ### Environment Variables for OCR
 
 ```bash
-# Server: engines to enqueue tasks for. Docker Compose uses tesseract only;
-# add easyocr after verifying its image: OCR_ENGINES=tesseract,easyocr
-OCR_ENGINES=tesseract
+# Server: engines to enqueue tasks for
+OCR_ENGINES=tesseract,easyocr
 
 # Individual service port configuration
 OCR_SERVICE_PORT=50052  # For ocr-tesseract-service
@@ -267,7 +266,7 @@ OCR_ENGINES=tesseract   # In each OCR service: its own engine (tesseract or easy
 ### Docker Images
 
 - **ocr-tesseract-service**: ~200MB (Alpine-based, Tesseract dependencies only)
-- **ocr-easyocr-service**: ~12GB (Debian-based, includes PyTorch and EasyOCR)
+- **ocr-easyocr-service**: ~1.6GB (Debian-based, CPU-only PyTorch and EasyOCR with the Japanese and English models). EasyOCR runs one image at a time; on 8 CPU cores one image took from under 10 seconds to about 3 minutes (slowest right after startup)
 
 For more details, see [doc/MULTI_ENGINE_OCR_PROGRESS.md](doc/MULTI_ENGINE_OCR_PROGRESS.md).
 

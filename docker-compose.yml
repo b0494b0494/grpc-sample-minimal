@@ -30,8 +30,7 @@ services:
       - LOCALSTACK_ENDPOINT=${LOCALSTACK_ENDPOINT}
       - GRPC_SERVER_PORT=${GRPC_SERVER_PORT}
       # OCR のタスクを投入するエンジン(各 OCR サービスは自分の1つを指定する)
-      # EasyOCR のイメージは未確認。確認できたら tesseract,easyocr にする
-      - OCR_ENGINES=tesseract
+      - OCR_ENGINES=tesseract,easyocr
       # GCS emulator
       - STORAGE_EMULATOR_HOST=fake-gcs:4443
       - GOOGLE_CLOUD_PROJECT=dev-project

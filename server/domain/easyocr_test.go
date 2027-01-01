@@ -22,3 +22,28 @@ func TestCallEasyOCRIgnoresStderr(t *testing.T) {
 		t.Fatalf("text = %q, confidence = %v, err = %v", text, confidence, err)
 	}
 }
+
+// EasyOCR は CPU とメモリを多く使うので、同時に1つしか起動しないこと。
+func TestEasyOCRRunsOneAtATime(t *testing.T) {
+	bin := t.TempDir()
+	lock := filepath.Join(bin, "lock")
+	script := "#!/bin/sh\n/bin/mkdir " + lock + " || exit 1\n/bin/sleep 0.2\n/bin/rmdir " + lock + "\necho '{\"text\":\"ok\",\"confidence\":1}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	engine := &easyOCREngine{languages: []string{"en"}}
+	errs := make(chan error, 3)
+	for range 3 {
+		go func() {
+			_, _, err := engine.callEasyOCR(context.Background(), "a.png")
+			errs <- err
+		}()
+	}
+	for range 3 {
+		if err := <-errs; err != nil {
+			t.Errorf("EasyOCR ran concurrently: %v", err)
+		}
+	}
+}
