@@ -114,7 +114,7 @@ func (s *ApplicationService) UploadFile(stream proto.Greeter_UploadFileServer) e
 
 	status, err := storage.UploadFile(stream.Context(), filename, &fileContent)
 	if err != nil {
-		return err
+		return storageError(err)
 	}
 	status.BytesWritten = bytesWritten
 
@@ -176,7 +176,7 @@ func (s *ApplicationService) DownloadFile(req *proto.FileDownloadRequest, stream
 		return status.Error(codes.NotFound, "file not found")
 	}
 	if err != nil {
-		return err
+		return storageError(err)
 	}
 
 	buf := make([]byte, 1024)
@@ -216,7 +216,7 @@ func (s *ApplicationService) ListFiles(ctx context.Context, req *proto.FileListR
 
 		storageFiles, err := storage.ListFiles(ctx)
 		if err != nil {
-			return nil, err
+			return nil, storageError(err)
 		}
 		files = storageFiles
 	}

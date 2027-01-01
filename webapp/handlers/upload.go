@@ -101,7 +101,7 @@ func UploadFileHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	reply, err := stream.CloseAndRecv()
 	if err != nil {
-		WriteJSONError(w, fmt.Sprintf("Failed to get upload status: %v", err), http.StatusInternalServerError)
+		writeGRPCError(w, err, "Failed to upload file")
 		return
 	}
 	if !reply.GetSuccess() {

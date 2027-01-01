@@ -11,9 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 	pb "grpc-sample-minimal/proto"
 )
 
@@ -47,12 +45,7 @@ func DownloadFileHandler(w http.ResponseWriter, r *http.Request) {
 	// ヘッダーを書く前に最初の受信をして、失敗を状態コードで返す
 	chunk, err := stream.Recv()
 	if err != nil && !errors.Is(err, io.EOF) {
-		if status.Code(err) == codes.NotFound {
-			WriteJSONError(w, "File not found", http.StatusNotFound)
-			return
-		}
-		log.Printf("download failed: %v", err)
-		WriteJSONError(w, "Failed to download file", http.StatusInternalServerError)
+		writeGRPCError(w, err, "Failed to download file")
 		return
 	}
 
