@@ -44,7 +44,7 @@ func DeleteFileHandler(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := c.DeleteFile(ctx, req)
 	if err != nil {
-		WriteJSONError(w, "Failed to delete file", http.StatusInternalServerError)
+		writeGRPCError(w, err, "Failed to delete file")
 		return
 	}
 

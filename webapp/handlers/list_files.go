@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -37,7 +36,7 @@ func ListFilesHandler(w http.ResponseWriter, r *http.Request) {
 		StorageProvider: provider,
 	})
 	if err != nil {
-		WriteJSONError(w, fmt.Sprintf("Failed to list files: %v", err), http.StatusInternalServerError)
+		writeGRPCError(w, err, "Failed to list files")
 		return
 	}
 
