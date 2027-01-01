@@ -12,10 +12,15 @@ services:
     networks:
       - grpc-network
     depends_on:
-      - localstack
-      - fake-gcs
-      - azurite
-      - pubsub-emulator
+      # server は起動時にバケットを作るので、応答できるまで待つ
+      localstack:
+        condition: service_healthy
+      fake-gcs:
+        condition: service_started
+      azurite:
+        condition: service_started
+      pubsub-emulator:
+        condition: service_started
     environment:
       - AUTH_TOKEN=${AUTH_TOKEN}
       - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
@@ -60,7 +65,8 @@ services:
       args:
         REACT_APP_API_BASE_URL: ""  # Empty means use proxy (window.location.origin)
     ports:
-      - "8080:8080"
+      # HTTP API に認証がないので手元からだけ
+      - "127.0.0.1:8080:8080"
     depends_on:
       - server
       - ocr-tesseract-service
@@ -148,29 +154,30 @@ services:
     image: fsouza/fake-gcs-server:latest
     command: ["-scheme", "http", "-port", "4443", "-backend", "memory", "-public-host", "fake-gcs:4443"]
     ports:
-      - "4443:4443"
+      - "127.0.0.1:4443:4443"
     networks:
       - grpc-network
 
+  # S3 と SQS の模倣(moto)。接続先を変えないように、サービス名は localstack のまま
   localstack:
-    image: localstack/localstack:latest
+    image: motoserver/moto:5.2.7
+    command: ["-H", "0.0.0.0", "-p", "4566"]
     ports:
-      - "4566:4566"  # S3, SQS, etc.
-      - "4510-4559:4510-4559" # Other services
-    environment:
-      - SERVICES=s3,sqs  # S3?SQS????
-      - DEFAULT_REGION=${AWS_REGION}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - "127.0.0.1:4566:4566"  # S3, SQS。認証がないので手元からだけ
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/moto-api/')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     networks:
       - grpc-network
 
   azurite:
     image: mcr.microsoft.com/azure-storage/azurite:latest
     ports:
-      - "10000:10000"  # Blob service
-      - "10001:10001"  # Queue service?Phase 2?????: localstackSQSService, azuriteQueueService, gcpPubSubService?
-      - "10002:10002"  # Table service
+      - "127.0.0.1:10000:10000"  # Blob service
+      - "127.0.0.1:10001:10001"  # Queue service?Phase 2?????: localstackSQSService, azuriteQueueService, gcpPubSubService?
+      - "127.0.0.1:10002:10002"  # Table service
     command: ["azurite", "--skipApiVersionCheck", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--queueHost", "0.0.0.0", "--queuePort", "10001", "--tableHost", "0.0.0.0", "--tablePort", "10002"]
     networks:
       - grpc-network
@@ -180,7 +187,7 @@ services:
     image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
     command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
     ports:
-      - "8085:8085"
+      - "127.0.0.1:8085:8085"
     networks:
       - grpc-network
     environment:

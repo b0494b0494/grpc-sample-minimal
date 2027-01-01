@@ -24,7 +24,7 @@ This is a minimal gRPC sample application implemented in Go, demonstrating basic
 - `Dockerfile.tesseract`: Dockerfile for building the Tesseract OCR service image.
 - `Dockerfile.easyocr`: Dockerfile for building the EasyOCR service image (Python-based, uses PyTorch).
 - `Dockerfile.ocr`: Dockerfile for building the OCR service image (legacy, for reference).
-- `docker-compose.yml`: Defines and runs the multi-container Docker application with storage emulators (Localstack, fake-gcs, Azurite) and multiple OCR services (one per engine).
+- `docker-compose.yml`: Defines and runs the multi-container Docker application with storage emulators (moto, fake-gcs, Azurite) and multiple OCR services (one per engine).
 
 ## How to Run
 
@@ -64,7 +64,7 @@ This application uses Docker Compose for easy setup and execution.
     AZURE_STORAGE_ACCOUNT_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==
     AZURE_STORAGE_CONTAINER_NAME=grpc-sample-container
     ```
-    *Note: The `AUTH_TOKEN` is used for gRPC authentication and is required: the server and OCR services refuse to start when it is empty. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for Localstack S3 integration. `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_ENGINES` lists the OCR engines: the server enqueues one task per engine, and each OCR service processes the engines it is given. `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
+    *Note: The `AUTH_TOKEN` is used for gRPC authentication and is required: the server and OCR services refuse to start when it is empty. `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, and `LOCALSTACK_ENDPOINT` are for the S3 and SQS emulator (moto, in the `localstack` service). `GRPC_SERVER_PORT` defines the port the gRPC server listens on. `OCR_ENGINES` lists the OCR engines: the server enqueues one task per engine, and each OCR service processes the engines it is given. `OCR_SERVICE_PORT` is used by individual OCR service containers to set their listening port. `DB_PATH` specifies the path to the SQLite database file for file metadata and OCR results storage.*
     
     **GCS and Pub/Sub Emulators:** Google Cloud Storage and Pub/Sub emulator configuration is handled automatically in `docker-compose.yml`. The `STORAGE_EMULATOR_HOST` and `PUBSUB_EMULATOR_HOST` are set to connect to the emulators running in Docker containers.
     
@@ -92,7 +92,7 @@ This application uses Docker Compose for easy setup and execution.
     - **webapp:** Web application with React frontend and Go backend (port 8080)
 
     **Storage Emulators:**
-    - **Localstack:** The `localstack` service emulates AWS S3 and SQS locally. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and one SQS queue per OCR engine (`ocr-tasks-<engine>`) on startup (port 4566).
+    - **AWS emulator:** The `localstack` service runs [moto](https://github.com/getmoto/moto), which emulates AWS S3 and SQS locally (it keeps the old service name so existing `.env` files work). The emulator ports and the web app (8080) are bound to `127.0.0.1` only, because they have no authentication. The server will attempt to create an S3 bucket named `grpc-sample-bucket` and one SQS queue per OCR engine (`ocr-tasks-<engine>`) on startup (port 4566).
     - **fake-gcs:** The `fake-gcs` service emulates Google Cloud Storage locally (port 4443).
     - **pubsub-emulator:** The `pubsub-emulator` service emulates Google Cloud Pub/Sub locally. It automatically creates topics and subscriptions for OCR task processing (port 8085).
     - **Azurite:** The `azurite` service emulates Azure Blob Storage and Queue Storage locally:
@@ -148,7 +148,7 @@ This application uses Docker Compose for easy setup and execution.
       - **Get Result**: View detailed OCR result for a specific file and engine
       - **Compare Results**: Compare OCR results from different engines (when multiple engines are available)
     - You can switch between different storage providers:
-      - **AWS S3 (Localstack)**: Uses Localstack emulator
+      - **AWS S3 (moto)**: Uses the moto emulator
       - **Google Cloud Storage (fake-gcs)**: Uses fake-gcs-server emulator
       - **Azure Blob Storage (Azurite)**: Uses Azurite emulator
     - Files are automatically categorized into namespaces (documents/images/media/others) based on file type
@@ -189,7 +189,7 @@ This application supports multiple cloud storage providers with local emulators:
 
 | Provider | Emulator | Port | Description |
 |----------|----------|------|-------------|
-| AWS S3 | Localstack | 4566 | Full S3 API emulation |
+| AWS S3 | moto | 4566 | S3 API emulation (in memory) |
 | Google Cloud Storage | fake-gcs-server | 4443 | GCS API emulation |
 | Azure Blob Storage | Azurite | 10000 | Azure Storage emulation |
 
@@ -201,7 +201,7 @@ This application uses a queue-based architecture for asynchronous OCR task proce
 
 | Storage Provider | Queue Service | Emulator | Description |
 |-----------------|---------------|----------|-------------|
-| AWS S3 | AWS SQS | Localstack | One SQS queue per engine (`ocr-tasks-<engine>`) |
+| AWS S3 | AWS SQS | moto | One SQS queue per engine (`ocr-tasks-<engine>`) |
 | Google Cloud Storage | GCP Pub/Sub | pubsub-emulator | One topic and subscription per engine (`ocr-tasks-<engine>`, `ocr-tasks-<engine>-subscription`) |
 | Azure Blob Storage | Azure Queue Storage | Azurite | One queue per engine (`ocr-tasks-<engine>`) on the Azurite Queue service (port 10001) |
 
