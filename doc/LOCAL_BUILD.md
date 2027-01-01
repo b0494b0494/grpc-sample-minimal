@@ -158,13 +158,13 @@ go mod graph | grep go-fitz
 
 **??1: Go???????????????????**
 ```bash
-cd /home/b0949/develop/grpc-sample-minimal
+cd /home/YOUR_NAME/develop/grpc-sample-minimal
 go mod tidy
 ```
 
 **??2: Go????????????????Docker????**
 ```bash
-cd /home/b0949/develop/grpc-sample-minimal
+cd /home/YOUR_NAME/develop/grpc-sample-minimal
 docker run --rm -v "$(pwd):/work" -w /work golang:1.25-alpine \
   sh -c "apk add --no-cache git && go mod tidy"
 ```
